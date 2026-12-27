@@ -13,6 +13,8 @@ async function page() { // DevTools connection to the app's WebView
 (async () => {
   const V = require('./vehicle').start();
   try {
+    // A brand-new emulator sends every app to the background once, when its own first-time setup ends.
+    adb('shell', 'settings', 'put', 'global', 'device_provisioned', '1'); adb('shell', 'settings', 'put', 'secure', 'user_setup_complete', '1'); if (process.env.CI) await wait(90000);
     adb('shell', 'am', 'start', '-n', 'io.github.fpvmk.kitewire/.MainActivity'); let ev, last; await until('app opens', async () => { try { try { adb('shell', 'pidof', 'io.github.fpvmk.kitewire'); } catch { adb('shell', 'am', 'start', '-n', 'io.github.fpvmk.kitewire/.MainActivity'); await wait(5000); } ev = await page(); last = await ev(() => location.href + ' ' + document.readyState + ' native ' + !!window.NATIVE + ' ' + !!document.querySelector('#h-link')); return /native true true/.test(last); } catch (e) { last = e.message + ' ' + (e.cause || ''); return false; } }, 150000).catch(e => { throw new Error(e.message + ', last: ' + last); });
     await wait(3000); shot('android-home.png'); console.log('ok   USB driver answers:', JSON.stringify(await ev(() => NATIVE.ports())));
     const tap = s => ev(s => { document.querySelector(s).click(); }, s), set = (s, v) => ev(([s, v]) => { document.querySelector(s).value = v; }, [s, v]), text = s => ev(s => document.querySelector(s).textContent, s);
