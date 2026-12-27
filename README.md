@@ -40,7 +40,7 @@ node test/vehicle.js                     # a simulated drone: UDP to port 14577,
 cd android && gradle assembleDebug       # Android app, needs the Android SDK
 ```
 
-`app/` holds the screens every version shares, `desktop/` the Electron shell, `android/` the Android shell. Pushing a tag such as `v1.0.1` builds, tests and publishes a release.
+`app/` holds the screens every version shares, `desktop/` the Electron shell, `android/` the Android shell. To release, raise the version in `desktop/package.json`, `android/app/build.gradle`, the APK name in `.github/workflows/build.yml` and `site/index.html`, then run the Build workflow from the Actions tab.
 
 ## Credits
 

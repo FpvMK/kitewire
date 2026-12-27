@@ -1,11 +1,10 @@
 name: Build
 on:
   push: {branches: [main], tags: ['v*'], paths-ignore: ['site/**', '*.md']}
-  workflow_dispatch: {inputs: {only: {description: 'Run only the android job', type: boolean, default: false}}}
+  workflow_dispatch: {inputs: {release: {description: 'Publish these builds as a release', type: boolean, default: true}}}
 permissions: {contents: read}
 jobs:
   windows:
-    if: ${{ !inputs.only }}
     runs-on: windows-latest
     strategy: {fail-fast: false, matrix: {arch: [win64, win32]}}
     defaults: {run: {shell: bash}}
@@ -24,7 +23,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: {name: 'app-${{ matrix.arch }}', path: 'desktop/dist/Kitewire-*.exe'}
   linux:
-    if: ${{ !inputs.only }}
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -100,12 +98,16 @@ jobs:
           cd shots && git init -q -b screens && git add -A && git -c user.name=github-actions -c user.email=actions@users.noreply.github.com commit -qm "Test screenshots from ${{ github.sha }}"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" screens
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: inputs.release || startsWith(github.ref, 'refs/tags/v')
     needs: [windows, linux, ubuntu, ubuntu-user, android]
     runs-on: ubuntu-latest
     permissions: {contents: write}
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: {pattern: app-*, path: dl, merge-multiple: true}
-      - run: cd dl && rm -f *.blockmap && sha256sum * > SHA256SUMS.txt && ls -la && gh release create "$GITHUB_REF_NAME" * --repo "$GITHUB_REPOSITORY" --title "Kitewire ${GITHUB_REF_NAME#v}" --notes "Windows 10 and 11 (32-bit and 64-bit), Ubuntu 20.04 and later, and Android 8 and later. Try it with the propellers off first."
+      - name: Post the release named after the version in desktop/package.json
+        run: |
+          V=$(node -p "require('./desktop/package.json').version"); cd dl; rm -f *.blockmap; sha256sum * > SHA256SUMS.txt; ls -la
+          gh release create "v$V" * --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Kitewire $V" --notes "For Windows 10 and 11 (64-bit and 32-bit), Ubuntu 20.04 and later, and Android 8 and later. Make your first connection with the propellers off."
         env: {GH_TOKEN: '${{ github.token }}'}
