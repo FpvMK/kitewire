@@ -11,6 +11,7 @@ async function until(what, f, ms = 15000) { for (const t = Date.now(); Date.now(
   try {
     console.log(await app.evaluate(({app}) => `${app.getName()} ${app.getVersion()}, Electron ${process.versions.electron}, ${process.platform} ${process.arch}`));
     await p.waitForSelector('#h-link'); await wait(900); await p.screenshot({path: out + '/home.png'});
+    await p.click('#h-sim'); await until('simulator flies', async () => /Simulator/.test(await p.textContent('#linktext'))); await wait(9000); await p.screenshot({path: out + '/sim.png'}); await p.click('#brand'); await wait(800);
     const ports = await p.evaluate(() => NATIVE.ports()); assert(Array.isArray(ports)); console.log('ok   serial driver loads, ports:', JSON.stringify(ports));
     const link = async (m, f) => { if (!await p.isVisible('#dlg-link')) await p.click('#link'); await p.check('#m-' + m); await f(); await p.click('#l-go'); };
     await p.click('#h-link'); await p.check('#m-udplisten'); await p.fill('#l-num', '14577'); await p.click('#l-go');

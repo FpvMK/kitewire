@@ -1,0 +1,47 @@
+# Kitewire
+
+Ground control for ArduPilot and PX4 drones, inspired by Mission Planner. For Windows, Ubuntu and Android.
+
+**[Website and downloads](https://fpvmk.github.io/kitewire/)** · **[Fly the simulator in your browser](https://fpvmk.github.io/kitewire/fly/)**
+
+![Kitewire on a PC](site/fly.png)
+
+## What it does
+
+- Connects over a COM port or USB radio, UDP (listen or to a host) and TCP
+- Satellite and street maps, with viewed areas kept on the device for use without internet
+- Artificial horizon, live readings, voice callouts, and flight actions with confirmations
+- Mission planning that opens and saves Mission Planner waypoint files
+- Parameter editing, drone messages and a MAVLink inspector
+- Flight logs in `.tlog` format (PC app)
+
+## Which download
+
+| System | File |
+| --- | --- |
+| Windows 10 or 11, 64-bit | `windows-x64-setup.exe` |
+| Windows 10, 32-bit | `windows-ia32-setup.exe` |
+| Ubuntu 20.04 and later, 64-bit | `linux-amd64.deb` |
+| Android 8 and later | `android.apk` |
+
+The `portable` and `AppImage` files run without installing. The AppImage needs `libfuse2` on Ubuntu 22.04 and later. For USB radios on Ubuntu, run `sudo usermod -aG dialout $USER` once, then sign out and in.
+
+The 32-bit Windows version uses Electron 43, the last series with 32-bit support, so it won't get newer browser engine updates.
+
+## Before you fly
+
+Every build is tested against a simulated drone, not real hardware. Make your first connection with the propellers off, check that the readings and modes are right, and keep your RC transmitter in hand. Calibration and first-time setup still need Mission Planner or QGroundControl.
+
+## Build it yourself
+
+```sh
+cd desktop && npm install && npm start   # PC app
+node test/vehicle.js                     # a simulated drone: UDP to port 14577, TCP on 5790
+cd android && gradle assembleDebug       # Android app, needs the Android SDK
+```
+
+`app/` holds the screens every version shares, `desktop/` the Electron shell, `android/` the Android shell. Pushing a tag such as `v1.0.1` builds, tests and publishes a release.
+
+## Credits
+
+Maps: © OpenStreetMap contributors; imagery © Esri, Maxar, Earthstar Geographics. Uses [Leaflet](https://leafletjs.com), [Electron](https://www.electronjs.org), [serialport](https://serialport.io) and [usb-serial-for-android](https://github.com/mik3y/usb-serial-for-android). Fonts: Barlow, Unbounded and B612 Mono (OFL).
