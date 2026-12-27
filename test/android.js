@@ -1,19 +1,25 @@
 // Drives the debug APK on an emulator or phone with adb. The simulated drone runs on this computer (10.0.2.2 from the emulator).
-const path = require('path'), fs = require('fs');
-const {_android} = require(require.resolve('playwright-core', {paths: [path.join(__dirname, '../desktop')]}));
+const path = require('path'), fs = require('fs'), {execFileSync} = require('child_process');
 const wait = ms => new Promise(r => setTimeout(r, ms)), out = path.join(__dirname, 'out'); fs.mkdirSync(out, {recursive: true});
-async function until(what, f, ms = 40000) { for (const t = Date.now(); Date.now() - t < ms; await wait(300)) if (await f()) return console.log('ok  ', what); throw new Error('Timed out: ' + what); }
+const adb = (...a) => execFileSync('adb', a, {timeout: 60000, maxBuffer: 5e7}), shot = n => fs.writeFileSync(path.join(out, n), adb('exec-out', 'screencap', '-p'));
+async function until(what, f, ms = 60000) { for (const t = Date.now(); Date.now() - t < ms; await wait(400)) if (await f()) return console.log('ok  ', what); throw new Error('Timed out: ' + what); }
+async function page() { // DevTools connection to the app's WebView
+  const pid = String(adb('shell', 'pidof', 'io.github.fpvmk.kitewire')).trim(); adb('forward', 'tcp:9333', 'localabstract:webview_devtools_remote_' + pid);
+  const [t] = await (await fetch('http://127.0.0.1:9333/json', {signal: AbortSignal.timeout(5000)})).json(), ws = new WebSocket(t.webSocketDebuggerUrl.replace(/localhost(:\d+)?|127\.0\.0\.1(:\d+)?/, '127.0.0.1:9333')), w = new Map(); let n = 0;
+  await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error('No DevTools')); });
+  ws.onmessage = m => { const d = JSON.parse(m.data); w.get(d.id)?.(d); w.delete(d.id); };
+  return (f, a) => new Promise((ok, no) => { const id = ++n; setTimeout(() => no(new Error('Page did not answer')), 20000).unref(); w.set(id, d => d.result?.exceptionDetails ? no(new Error(d.result.exceptionDetails.exception?.description)) : ok(d.result.result.value)); ws.send(JSON.stringify({id, method: 'Runtime.evaluate', params: {expression: `(${f})(${JSON.stringify(a ?? null)})`, awaitPromise: true, returnByValue: true}})); });
+}
 (async () => {
-  const V = require('./vehicle').start(), [d] = await _android.devices(); if (!d) throw new Error('No device'); d.setDefaultTimeout(60000);
+  const V = require('./vehicle').start();
   try {
-    await d.shell('am start -n io.github.fpvmk.kitewire/.MainActivity'); const w = await d.webView({pkg: 'io.github.fpvmk.kitewire'}), p = await w.page(); p.setDefaultTimeout(60000);
-    await p.waitForSelector('#h-link'); await wait(3000); await d.screenshot({path: out + '/android-home.png'});
-    console.log('ok   USB driver answers:', JSON.stringify(await p.evaluate(() => NATIVE.ports())));
-    const tap = s => p.evaluate(s => document.querySelector(s).click(), s), set = (s, v) => p.evaluate(([s, v]) => { document.querySelector(s).value = v; }, [s, v]), text = s => p.evaluate(s => document.querySelector(s).textContent, s);
+    adb('shell', 'am', 'start', '-n', 'io.github.fpvmk.kitewire/.MainActivity'); let ev; await until('app opens', async () => { try { ev = await page(); return await ev(() => !!document.querySelector('#h-link') && !!window.NATIVE); } catch { return false; } }, 120000);
+    await wait(3000); shot('android-home.png'); console.log('ok   USB driver answers:', JSON.stringify(await ev(() => NATIVE.ports())));
+    const tap = s => ev(s => { document.querySelector(s).click(); }, s), set = (s, v) => ev(([s, v]) => { document.querySelector(s).value = v; }, [s, v]), text = s => ev(s => document.querySelector(s).textContent, s);
     await tap('#h-link'); await tap('#m-tcp'); await set('#l-host', '10.0.2.2'); await set('#l-num', '5790'); await tap('#l-go');
     await until('TCP finds the drone', async () => /TCP 10/.test(await text('#linktext')));
-    await tap('#a-takeoff'); await set('#k-n', '15'); await tap('#k-y'); await until('takes off', () => V.tcp.armed && V.tcp.z > 12); await wait(2500); await d.screenshot({path: out + '/android-fly.png'});
+    await tap('#a-takeoff'); await set('#k-n', '15'); await tap('#k-y'); await until('takes off', () => V.tcp.armed && V.tcp.z > 12); await wait(2500); shot('android-fly.png');
     await tap('#a-rtl'); await until('returns home', () => V.tcp.mode === 6); console.log('PASS');
-  } catch (e) { console.error('FAIL', e.message); await d.screenshot({path: out + '/android-fail.png'}).catch(() => {}); process.exitCode = 1; }
-  await d.close().catch(() => {}); V.stop(); setTimeout(() => process.exit(), 500);
+  } catch (e) { console.error('FAIL', e.message); try { shot('android-fail.png'); console.log(String(adb('logcat', '-d', '-t', '60'))); } catch {} process.exitCode = 1; }
+  V.stop(); setTimeout(() => process.exit(), 500);
 })();
