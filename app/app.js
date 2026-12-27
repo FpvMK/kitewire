@@ -56,6 +56,8 @@ async function connect(cfg) {
   if (link || linkCfg) disconnect();
   const id = ++linkId; linkCfg = cfg; linkWhy = ''; stat.clear(); $('insp').innerHTML = ''; rxN = lost = 0; seqs = {}; parser = new MAV.Parser(onMsg); paint();
   if (cfg.mode === 'sim') { link = new Sim(d => id === linkId && parser.push(d), simMission()); open = true; return true; }
+  // The simulator's demo route must never be mistaken for a real drone's mission.
+  if (plan.length && JSON.stringify(plan) === load('simplan', '')) { plan = []; undo = []; commit(); }
   link = NATIVE.open(cfg, {
     onOpen: () => { if (id === linkId) { open = true; paint(); log('Link open: ' + linkName(cfg)); } }, onData: d => { if (id !== linkId) return; NATIVE.record?.(d); parser.push(d); },
     onClose: why => { if (id === linkId) { const t = hint(why, cfg); disconnect(t); $('l-err').textContent = t; } }});
@@ -122,7 +124,7 @@ function onMsg(n, v, m) {
       if (V.kind !== k || first) { V.kind = k; $('mode').innerHTML = Object.entries(K().modes).map(([i, t]) => `<option value="${i}">${t}</option>`).join(''); drawCraft(true); }
       if (V.mode !== v.custom_mode) { V.mode = v.custom_mode; if (document.activeElement !== $('mode')) $('mode').value = V.mode; if (!first) { log('Mode: ' + modeName()); speak(modeName()); } }
       if (arm && !V.armed) V.armedAt = Date.now(); if (arm !== V.armed && !first) { log(arm ? 'Armed' : 'Disarmed'); speak(arm ? 'Armed' : 'Disarmed'); } V.armed = arm;
-      if (first) { say(`Connected to ${{copter: 'an ArduCopter drone', plane: 'an ArduPlane aircraft', rover: 'a rover', px4: 'a PX4 vehicle', other: 'a vehicle'}[V.kind]} (system ${V.sys})`); askStreams(); send('COMMAND_LONG', {command: 512, param1: 242}); if (linkCfg?.mode !== 'sim') $('dlg-link').close(); const s = V.sys, id = linkId; setTimeout(() => { if (id === linkId && s === V.sys && live() && !plan.length) $('p-read').onclick(); }, 2500); }
+      if (first) { say(`Connected to ${{copter: 'an ArduCopter drone', plane: 'an ArduPlane aircraft', rover: 'a rover', px4: 'a PX4 vehicle', other: 'a vehicle'}[V.kind]} (system ${V.sys})`); askStreams(); send('COMMAND_LONG', {command: 512, param1: 242}); if (linkCfg?.mode !== 'sim') $('dlg-link').close(); const s = V.sys, id = linkId; setTimeout(() => { if (id === linkId && s === V.sys && live() && !plan.length) $('p-read').onclick().then(() => { if (linkCfg?.mode === 'sim') save('simplan', JSON.stringify(plan)); }); }, 2500); }
     }
   }
   const s = stat.get(n) || {c: 0, r: 0, last: 0}; s.c++; if (v) s.v = v; stat.set(n, s);

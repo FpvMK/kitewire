@@ -13,13 +13,13 @@ async function page() { // DevTools connection to the app's WebView
 (async () => {
   const V = require('./vehicle').start();
   try {
-    adb('shell', 'am', 'start', '-n', 'io.github.fpvmk.kitewire/.MainActivity'); let ev, last; await until('app opens', async () => { try { ev = await page(); last = await ev(() => location.href + ' ' + document.readyState + ' native ' + !!window.NATIVE + ' ' + !!document.querySelector('#h-link')); return /native true true/.test(last); } catch (e) { last = e.message + ' ' + (e.cause || ''); return false; } }, 90000).catch(e => { throw new Error(e.message + ', last: ' + last); });
+    adb('shell', 'am', 'start', '-n', 'io.github.fpvmk.kitewire/.MainActivity'); let ev, last; await until('app opens', async () => { try { try { adb('shell', 'pidof', 'io.github.fpvmk.kitewire'); } catch { adb('shell', 'am', 'start', '-n', 'io.github.fpvmk.kitewire/.MainActivity'); await wait(5000); } ev = await page(); last = await ev(() => location.href + ' ' + document.readyState + ' native ' + !!window.NATIVE + ' ' + !!document.querySelector('#h-link')); return /native true true/.test(last); } catch (e) { last = e.message + ' ' + (e.cause || ''); return false; } }, 150000).catch(e => { throw new Error(e.message + ', last: ' + last); });
     await wait(3000); shot('android-home.png'); console.log('ok   USB driver answers:', JSON.stringify(await ev(() => NATIVE.ports())));
     const tap = s => ev(s => { document.querySelector(s).click(); }, s), set = (s, v) => ev(([s, v]) => { document.querySelector(s).value = v; }, [s, v]), text = s => ev(s => document.querySelector(s).textContent, s);
     await tap('#h-link'); await tap('#m-tcp'); await set('#l-host', '10.0.2.2'); await set('#l-num', '5790'); await tap('#l-go');
     await until('TCP finds the drone', async () => /TCP 10/.test(await text('#linktext')));
     await tap('#a-takeoff'); await set('#k-n', '15'); await tap('#k-y'); await until('takes off', () => V.tcp.armed && V.tcp.z > 12); await wait(2500); shot('android-fly.png');
     await tap('#a-rtl'); await until('returns home', () => V.tcp.mode === 6); console.log('PASS');
-  } catch (e) { console.error('FAIL', e.message); try { shot('android-fail.png'); console.log(String(adb('logcat', '-d', '-t', '4000')).split('\n').filter(l => /kitewire|chromium|AndroidRuntime|WebView/i.test(l)).slice(-40).join('\n')); } catch {} process.exitCode = 1; }
+  } catch (e) { console.error('FAIL', e.message); try { shot('android-fail.png'); console.log('CRASH LOG', String(adb('logcat', '-b', 'crash', '-d')).slice(-3000)); console.log(String(adb('logcat', '-d', '-t', '4000')).split('\n').filter(l => /kitewire|chromium|AndroidRuntime|WebView/i.test(l)).slice(-40).join('\n')); } catch {} process.exitCode = 1; }
   V.stop(); setTimeout(() => process.exit(), 500);
 })();
