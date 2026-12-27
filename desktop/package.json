@@ -1,0 +1,31 @@
+{
+  "name": "kitewire",
+  "productName": "Kitewire",
+  "version": "1.0.0",
+  "description": "Ground control station for ArduPilot and PX4 drones",
+  "homepage": "https://fpvmk.github.io/kitewire/",
+  "author": {"name": "FpvMK", "email": "FpvMK@users.noreply.github.com"},
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "web": "node -e \"const f=require('fs');f.rmSync('web',{recursive:true,force:true});f.cpSync('../app','web',{recursive:true})\"",
+    "start": "npm run web && electron .",
+    "dist:win64": "npm run web && electron-builder --win nsis portable --x64 --publish never",
+    "dist:win32": "npm run web && electron-builder --win nsis portable --ia32 --publish never -c.electronVersion=43.10.1",
+    "dist:linux": "npm run web && electron-builder --linux deb AppImage --x64 --publish never"
+  },
+  "dependencies": {"serialport": "13.0.0"},
+  "devDependencies": {"electron": "45.8.2", "electron-builder": "26.18.0", "playwright-core": "1.63.0"},
+  "build": {
+    "appId": "io.github.fpvmk.kitewire",
+    "productName": "Kitewire",
+    "npmRebuild": false,
+    "files": ["main.js", "preload.js", "web/**"],
+    "directories": {"output": "dist", "buildResources": "build"},
+    "win": {"icon": "build/icon.png", "artifactName": "Kitewire-${version}-windows-${arch}.${ext}"},
+    "nsis": {"oneClick": false, "allowToChangeInstallationDirectory": true, "artifactName": "Kitewire-${version}-windows-${arch}-setup.${ext}"},
+    "portable": {"artifactName": "Kitewire-${version}-windows-${arch}-portable.${ext}"},
+    "linux": {"icon": "build/icon.png", "category": "Utility", "maintainer": "FpvMK <FpvMK@users.noreply.github.com>", "synopsis": "Ground control station for MAVLink drones", "artifactName": "Kitewire-${version}-linux-${arch}.${ext}", "executableName": "kitewire"}
+  }
+}

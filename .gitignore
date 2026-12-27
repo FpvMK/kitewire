@@ -1,0 +1,8 @@
+node_modules/
+desktop/web/
+desktop/dist/
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/assets/
+test/out/

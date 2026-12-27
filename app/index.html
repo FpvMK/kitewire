@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Kitewire ground station</title>
+<meta name="description" content="Ground control for ArduPilot and PX4 drones on Windows, Ubuntu and Android.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://server.arcgisonline.com; font-src 'self'; object-src 'none'; base-uri 'none'">
+<meta name="theme-color" content="#10211f"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="vendor/leaflet.css"><link rel="stylesheet" href="style.css">
+</head><body class="at-home">
+
+<div id="home">
+  <svg id="scene" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#163c41"/><stop offset=".42" stop-color="#4f6a66"/><stop offset=".62" stop-color="#d98568"/><stop offset=".78" stop-color="#ffc18a"/></linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0c9"/><stop offset="1" stop-color="#ff8a5c"/></linearGradient></defs>
+    <path fill="url(#sky)" d="M0 0h1600v900H0z"/>
+    <circle cx="1010" cy="596" r="104" fill="url(#sun)"/>
+    <g fill="#ffd9b0" opacity=".55"><path d="M120 470q160-26 330-8t290-4q-150 28-300 26T120 470z"/><path d="M1130 420q130-18 250-4t240-6q-120 24-250 22t-240-12z"/><path d="M700 520q120-12 220-2t190-2q-100 16-210 14t-200-10z"/></g>
+    <path fill="#b5705f" d="M0 640q160-88 300-60t260-10 270 34 260-26 250 10 260-30v342H0z"/>
+    <path fill="#6d5550" d="M0 700q180-70 360-34t330-14 310 40 300-36 300 20v224H0z"/>
+    <path fill="#2f4541" d="M0 756q220-52 430-18t380 22 380-30 410 20v150H0z"/>
+    <path fill="#10211f" d="M0 842q300-70 640-44t500 18 460-24v108H0z"/>
+    <g fill="#10211f"><path d="M848 806l5-44q-8-4-7-18 1-15 13-16 11 0 13 13l17 9-2 5-15-5 1 14 6 42h-8l-7-36-7 36z"/><circle cx="861" cy="720" r="8.5"/><path d="M884 741l10 6-3 5-10-6zM891 742l5-14 1.6.6-5 14z"/></g>
+  </svg>
+  <svg id="bird" viewBox="0 0 300 130" aria-hidden="true"><g fill="none" stroke="#10211f" stroke-linecap="round"><path stroke-width="7" d="M58 44l66 17M242 44l-66 17M84 50l-14 0M216 50l14 0"/><path stroke-width="5" d="M118 78l-18 30M182 78l18 30M88 108h26M186 108h26"/><path class="prop" stroke-width="4" d="M14 28h88M198 28h88"/></g><path fill="#10211f" d="M52 30h12v18H52zM236 30h12v18h-12zM112 54q38-20 76 0l6 16q-6 14-22 14h-44q-16 0-22-14z"/><circle cx="150" cy="90" r="10" fill="#10211f"/><circle cx="150" cy="91" r="4" fill="#ffc18a"/><circle class="nav" cx="58" cy="52" r="5" fill="#ff5a3d"/><circle class="nav b" cx="242" cy="52" r="5" fill="#8ff0c4"/></svg>
+  <div id="hello"><h1>Kitewire</h1><p>Ground control for ArduPilot and PX4 drones.</p>
+    <div class="row"><button id="h-link" class="main">Connect a drone</button><button id="h-sim">Fly the simulator</button></div>
+    <button id="h-last" class="plain" hidden></button>
+    <p id="h-web" hidden>You’re in the browser, where only the simulator flies. To link a real drone, <a href="https://fpvmk.github.io/kitewire/#download">get the app for Windows, Ubuntu or Android</a>.</p></div>
+</div>
+
+<header>
+  <button id="brand" aria-label="Kitewire start screen">Kitewire</button>
+  <nav role="tablist" aria-label="Views"><button role="tab" id="t-fly" data-tab="fly" aria-selected="true">Fly</button><button role="tab" id="t-plan" data-tab="plan">Plan</button><button role="tab" id="t-params" data-tab="params">Settings</button><button role="tab" id="t-msgs" data-tab="msgs">Messages</button></nav>
+  <select id="veh" aria-label="Active drone" hidden></select>
+  <button id="link"><i></i><span id="linktext">Connect</span></button>
+</header>
+
+<main class="split" id="main">
+  <div id="mapwrap"><canvas id="grid"></canvas><div id="map"></div>
+    <div class="maptools"><select id="layer" aria-label="Map type"><option value="sat">Satellite</option><option value="osm">Street map</option><option value="grid">Grid</option></select>
+      <button id="follow" aria-pressed="true">Follow</button><button id="fit">Fit</button><button id="clrtrack">Clear track</button><button id="voice" aria-pressed="false">Voice</button></div>
+    <div id="maphint" hidden></div><div id="toast" role="status" aria-live="polite"></div></div>
+  <aside id="p-fly">
+    <canvas id="hud" role="img" aria-label="Artificial horizon with speed, altitude and heading"></canvas>
+    <dl id="vals"></dl>
+    <section id="s-acts"><div class="acts">
+        <button id="a-arm">Arm</button><button id="a-takeoff" class="main">Take off</button>
+        <button id="a-hold">Hold position</button><button id="a-rtl">Return home</button>
+        <button id="a-land">Land here</button><button id="a-start">Start mission</button>
+      </div></section>
+    <section><label class="small dim" for="mode">Flight mode</label>
+      <div class="row nowrap"><select id="mode"></select><button id="a-mode">Set</button></div>
+      <p class="small dim gap">Click the map to send the drone to a point.</p>
+      <button id="a-kill" class="danger wide">Emergency motor stop</button></section>
+  </aside>
+  <aside id="p-plan" hidden>
+    <section><h2>Mission</h2><p id="plansum" class="dim"></p>
+      <div class="acts"><button id="p-write" class="main">Write to drone</button><button id="p-read">Read from drone</button>
+      <button id="p-open">Open file</button><button id="p-save">Save file</button><button id="p-undo">Undo</button><button id="p-clear">Clear</button></div>
+      <input type="file" id="p-file" hidden><p id="p-prog" class="small gap" role="status"></p></section>
+    <section><div class="row nowrap end"><div><label class="small dim" for="defalt">Altitude (m)</label><input id="defalt" type="number" min="1" max="1000" value="30"></div>
+      <div><label class="small dim" for="addcmd">Add a command</label><select id="addcmd"><option value="">Choose…</option></select></div></div>
+      <p class="small dim gap">Click the map to add a waypoint. Drag a marker to move it. Altitudes are above home.</p></section>
+    <section><ol id="wps"></ol></section>
+  </aside>
+  <div class="page" id="p-params" hidden><div><h2>Drone settings</h2>
+    <div class="row"><button id="q-load" class="main">Load from drone</button><button id="q-save" disabled>Save to file</button><input id="q-find" type="search" placeholder="Search, e.g. RTL_ALT" aria-label="Search parameters"></div>
+    <p id="q-info" class="dim gap" role="status">Load the list to view and change parameters stored on the drone.</p>
+    <table><thead><tr><th>Name</th><th>Value</th><th></th></tr></thead><tbody id="ptab"></tbody></table></div></div>
+  <div class="page" id="p-msgs" hidden><div><div class="row" style="justify-content:space-between"><h2>Messages from the drone</h2><button id="b-logs" hidden>Open flight logs</button></div><ul id="log"></ul>
+    <h2>MAVLink traffic</h2><p id="stats" class="dim"></p><div id="insp"></div></div></div>
+</main>
+
+<dialog id="dlg-link"><form id="lform"><h2>Connect a drone</h2>
+  <div class="seg" id="lmode">
+    <label><input type="radio" name="m" id="m-serial" value="serial"><span id="m-serial-t">COM port</span></label><label><input type="radio" name="m" id="m-udplisten" value="udplisten">UDP listen</label>
+    <label><input type="radio" name="m" id="m-udpout" value="udpout">UDP to host</label><label><input type="radio" name="m" id="m-tcp" value="tcp">TCP</label><label><input type="radio" name="m" id="m-sim" value="sim">Simulator</label></div>
+  <div data-for="serial"><div class="f"><label for="l-port">Port</label><div class="row nowrap"><input id="l-port" placeholder="COM3 or /dev/ttyUSB0" autocomplete="off"><button type="button" id="l-scan">Find</button></div><div id="portlist" class="row"></div></div>
+    <div class="f"><label for="l-baud">Baud rate</label><select id="l-baud"></select></div><p class="small dim">Telemetry radios usually use 57600. USB usually uses 115200.</p></div>
+  <div data-for="udpout tcp"><div class="f"><label for="l-host">Host</label><input id="l-host" placeholder="192.168.4.1" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div>
+  <div data-for="udplisten udpout tcp"><div class="f"><label for="l-num">Port number</label><input id="l-num" type="number" min="1" max="65535"></div></div>
+  <p data-for="udplisten" class="small dim">Waits for the drone to send to this device. 14550 is the usual port. Your firewall may ask the first time.</p>
+  <p data-for="tcp" class="small dim">5760 is the usual port for Wi-Fi bridges and ArduPilot SITL.</p>
+  <p data-for="sim">A simulated quadcopter on a test field. Nothing real moves.</p>
+  <p id="l-need" class="small warn" hidden>Real links need the installed app. <a href="https://fpvmk.github.io/kitewire/#download">Download it</a>.</p>
+  <p id="l-err" class="warn" role="alert"></p>
+  <div class="row"><button class="main" id="l-go">Connect</button><button type="button" id="l-stop">Disconnect</button><button type="button" id="l-x">Close</button></div></form></dialog>
+<dialog id="dlg-ask"><h2 id="k-t"></h2><p id="k-p"></p><div class="f" id="k-f"><label for="k-n" id="k-l"></label><input id="k-n" type="number"></div><div class="row"><button id="k-y"></button><button id="k-x">Cancel</button></div></dialog>
+
+<script src="vendor/leaflet.js"></script><script src="mavlink.js"></script><script src="native.js"></script><script src="sim.js"></script><script src="app.js"></script>
+</body></html>
