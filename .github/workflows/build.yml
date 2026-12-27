@@ -1,10 +1,11 @@
 name: Build
 on:
   push: {branches: [main], tags: ['v*'], paths-ignore: ['site/**', '*.md']}
-  workflow_dispatch:
+  workflow_dispatch: {inputs: {only: {description: 'Run only the android job', type: boolean, default: false}}}
 permissions: {contents: read}
 jobs:
   windows:
+    if: ${{ !inputs.only }}
     runs-on: windows-latest
     strategy: {fail-fast: false, matrix: {arch: [win64, win32]}}
     defaults: {run: {shell: bash}}
@@ -23,6 +24,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: {name: 'app-${{ matrix.arch }}', path: 'desktop/dist/Kitewire-*.exe'}
   linux:
+    if: ${{ !inputs.only }}
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
