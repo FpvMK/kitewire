@@ -80,9 +80,9 @@ public class MainActivity extends Activity {
       c.setRequestProperty("User-Agent", UA); c.setConnectTimeout(8000); c.setReadTimeout(15000);
       if (c.getResponseCode() == 200 && String.valueOf(c.getContentType()).startsWith("image/")) {
         byte[] d; try (InputStream i = c.getInputStream()) { d = all(i); }
-        f.getParentFile().mkdirs(); File t = File.createTempFile("t", null, f.getParentFile()); try (FileOutputStream o = new FileOutputStream(t)) { o.write(d); } t.renameTo(f); return d;
+        f.getParentFile().mkdirs(); File t = File.createTempFile("tile", null, f.getParentFile()); try (FileOutputStream o = new FileOutputStream(t)) { o.write(d); } if (!t.renameTo(f)) t.delete(); return d;
       }
-    } catch (IOException ignored) { }
+    } catch (IOException | RuntimeException ignored) { /* no map image is never a reason to stop flying */ }
     try (InputStream i = new FileInputStream(f)) { byte[] d = all(i); return d.length > 0 ? d : null; } catch (IOException e) { return null; }
   }
   static byte[] all(InputStream i) throws IOException { ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[16384]; int n; while ((n = i.read(b)) > 0) o.write(b, 0, n); return o.toByteArray(); }
