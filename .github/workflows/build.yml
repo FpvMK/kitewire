@@ -19,9 +19,9 @@ jobs:
           node test/e2e.js 'C:\kwtest\Kitewire.exe'
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: shots-${{ matrix.arch }}, path: test/out}
+        with: {name: 'shots-${{ matrix.arch }}', path: test/out}
       - uses: actions/upload-artifact@v4
-        with: {name: app-${{ matrix.arch }}, path: 'desktop/dist/Kitewire-*.exe'}
+        with: {name: 'app-${{ matrix.arch }}', path: 'desktop/dist/Kitewire-*.exe'}
   linux:
     runs-on: ubuntu-22.04
     steps:
