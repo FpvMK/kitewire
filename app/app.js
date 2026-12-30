@@ -1,4 +1,5 @@
 {
+const FONT = getComputedStyle(document.body).fontFamily;
 const $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem('kw.' + k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem('kw.' + k, JSON.stringify(v)); } catch {} };
@@ -155,7 +156,7 @@ function drawGrid() {
   const g = c.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);   const css = getComputedStyle(probe), o = V.home || {lat: map.getCenter().lat, lon: map.getCenter().lng}, p = map.latLngToContainerPoint([o.lat, o.lon]), q = map.latLngToContainerPoint([o.lat + 100 / 111319.49, o.lon]), m = Math.abs(p.y - q.y) / 100;
   if (!(m > 1e-5)) return;
   let st = 1; while (st * m < 60) st *= String(st)[0] === '2' ? 2.5 : 2; const s = st * m;
-  g.strokeStyle = css.borderColor; g.fillStyle = css.color; g.font = "13px 'B612 Mono',monospace"; g.lineWidth = 1; g.beginPath();
+  g.strokeStyle = css.borderColor; g.fillStyle = css.color; g.font = '12px ' + FONT; g.lineWidth = 1; g.beginPath();
   for (let x = ((p.x % s) + s) % s; x < w; x += s) { g.moveTo(x, 0); g.lineTo(x, h); } for (let y = ((p.y % s) + s) % s; y < h; y += s) { g.moveTo(0, y); g.lineTo(w, y); } g.stroke();
   if (!V.home) return; g.lineWidth = 2;
   for (let i = 2; i <= 10; i += 2) { g.beginPath(); g.arc(p.x, p.y, i * s, 0, 7); g.stroke(); const t = fmtD(i * st), y = p.y + i * s; if (y < h - 30) g.fillText(t, p.x + 5, y - 5); }
@@ -211,15 +212,16 @@ function listPlan() {
     let leg = ''; if (located(w) && w.cmd !== 201) { if (prev) { const d = dist(prev, w); total += d; leg = fmtD(d) + (i ? ' from previous' : ' from home'); } prev = w; } else if (w.cmd === 20 && V.home && prev) { const d = dist(prev, V.home); total += d; leg = fmtD(d) + ' to home'; }
     if (LOC.has(w.cmd) && !located(w)) leg = 'At current position'; if (hasAlt(w) && (w.frame === 0 || w.frame === 5)) leg += ', sea level altitude'; if (hasAlt(w) && (w.frame === 10 || w.frame === 11)) leg += ', terrain altitude';
     const d = CMDS[w.cmd];
-    return `<li data-i="${i}" class="${i === sel ? 'on' : ''}"><b class="num">${i + 1}</b><div><label for="c${i}">Command</label><select id="c${i}" data-k="cmd">${opts(w.cmd)}</select></div><div>${hasAlt(w) ? `<label for="h${i}">Alt (m)</label><input id="h${i}" data-k="alt" type="number" step="1" value="${+(+w.alt).toFixed(1)}">` : ''}</div><div>${d?.[1] ? `<label for="v${i}">${d[2]}</label><input id="v${i}" data-k="${d[1]}" type="number" min="0" value="${+(+w[d[1]]).toFixed(2)}">` : ''}</div>
-    <div class="r"><span>${leg}</span><button data-a="up" aria-label="Move ${i + 1} up"${i ? '' : ' disabled'}>Up</button><button data-a="dn" aria-label="Move ${i + 1} down"${i < plan.length - 1 ? '' : ' disabled'}>Down</button><button data-a="rm" aria-label="Remove ${i + 1}">Remove</button></div></li>`;
+    const ll = k => located(w) ? `<input data-k="${k}" type="number" step="any" min="${k === 'lat' ? -90 : -180}" max="${k === 'lat' ? 90 : 180}" aria-label="${k === 'lat' ? 'Latitude' : 'Longitude'} ${i + 1}" value="${w[k].toFixed(7)}">` : '';
+    return `<tr data-i="${i}" class="${i === sel ? 'on' : ''}"><th>${i + 1}</th><td><select data-k="cmd" aria-label="Command ${i + 1}">${opts(w.cmd)}</select></td><td>${d?.[1] ? `<label><span>${d[2]}</span><input data-k="${d[1]}" type="number" min="0" value="${+(+w[d[1]]).toFixed(2)}"></label>` : ''}</td><td>${hasAlt(w) ? `<input data-k="alt" type="number" step="1" aria-label="Altitude ${i + 1}" value="${+(+w.alt).toFixed(1)}">` : ''}</td><td>${ll('lat')}</td><td>${ll('lon')}</td><td class="leg">${leg}</td>
+      <td class="bt"><button data-a="up" aria-label="Move ${i + 1} up"${i ? '' : ' disabled'}>Up</button><button data-a="dn" aria-label="Move ${i + 1} down"${i < plan.length - 1 ? '' : ' disabled'}>Down</button><button data-a="rm" aria-label="Remove ${i + 1}">Remove</button></td></tr>`;
   }).join('');
   const sp = (params.get('WPNAV_SPEED')?.val || 800) / 100, mn = total / sp / 60;
   $('plansum').textContent = plan.length ? `${plan.length} commands, ${fmtD(total)}${V.kind === 'plane' ? '' : `, about ${mn < 1 ? 'a minute' : Math.ceil(mn) + ' min'} at ${sp} m/s`}` : 'No waypoints yet. Click the map to add the first one.';
   $('p-undo').disabled = !undo.length; $('p-clear').disabled = $('p-save').disabled = !plan.length;
 }
-$('wps').addEventListener('change', e => { const i = +e.target.closest('li').dataset.i, k = e.target.dataset.k, v = +e.target.value; if (!Number.isFinite(v) || (e.target.value === '')) return listPlan(); change(() => { sel = i; const w = plan[i]; w[k] = v; if (k === 'cmd') { w.param1 = w.param2 = w.param3 = w.param4 = 0; if (v === 178) w.param2 = 8; if (LOC.has(v)) { w.frame = 3; if (hasAlt(w) && !w.alt) w.alt = +$('defalt').value || 30; if (!located(w) && v !== 22 && v !== 21) { const c = map.getCenter(); w.lat = c.lat; w.lon = c.lng; } } else { w.frame = 2; w.lat = w.lon = w.alt = 0; } } }); });
-$('wps').addEventListener('click', e => { const li = e.target.closest('li'); if (!li) return; const i = +li.dataset.i, a = e.target.dataset.a; if (a) change(() => { const [w] = plan.splice(i, 1); if (a === 'up') plan.splice(i - 1, 0, w); if (a === 'dn') plan.splice(i + 1, 0, w); }); else if (sel !== i && !e.target.closest('input,select')) { sel = i; drawPlan(); listPlan(); } });
+$('wps').addEventListener('change', e => { const i = +e.target.closest('tr').dataset.i, k = e.target.dataset.k, v = +e.target.value; if (!Number.isFinite(v) || e.target.value === '' || ((k === 'lat' || k === 'lon') && !e.target.validity.valid)) return listPlan(); change(() => { sel = i; const w = plan[i]; w[k] = v; if (k === 'cmd') { w.param1 = w.param2 = w.param3 = w.param4 = 0; if (v === 178) w.param2 = 8; if (LOC.has(v)) { w.frame = 3; if (hasAlt(w) && !w.alt) w.alt = +$('defalt').value || 30; if (!located(w) && v !== 22 && v !== 21) { const c = map.getCenter(); w.lat = c.lat; w.lon = c.lng; } } else { w.frame = 2; w.lat = w.lon = w.alt = 0; } } }); });
+$('wps').addEventListener('click', e => { const li = e.target.closest('tr'); if (!li) return; const i = +li.dataset.i, a = e.target.dataset.a; if (a) change(() => { const [w] = plan.splice(i, 1); if (a === 'up') plan.splice(i - 1, 0, w); if (a === 'dn') plan.splice(i + 1, 0, w); }); else if (sel !== i && !e.target.closest('input,select')) { sel = i; drawPlan(); listPlan(); } });
 $('addcmd').innerHTML += [22, 21, 20, 178, 93, 206].map(k => `<option value="${k}">${CMDS[k][0]}</option>`).join('');
 $('addcmd').onchange = () => { const c = +$('addcmd').value; $('addcmd').value = ''; if (c) change(() => { const w = mk(c, {alt: c === 22 ? +$('defalt').value || 30 : 0, param2: c === 178 ? 8 : 0}); c === 22 ? plan.unshift(w) : plan.push(w); }); };
 $('defalt').value = load('defalt', 30); $('defalt').onchange = () => save('defalt', +$('defalt').value || 30);
@@ -285,9 +287,8 @@ map.on('click', e => {
     goMark?.remove(); goMark = L.marker(p, {interactive: false, icon: L.divIcon({className: 'wp go', iconSize: [28, 28], html: ''})}).addTo(map); }); };
 });
 function jumpTo(i, m) { if (!live()) return; const b = document.createElement('div'); b.style.cssText = 'display:grid;gap:8px'; b.innerHTML = `<b>Waypoint ${i + 1}</b><button class="main">Make this the next waypoint</button>`; const pop = L.popup().setLatLng(m.getLatLng()).setContent(b).openOn(map); b.querySelector('button').onclick = () => { map.closePopup(pop); const seq = i + (V.kind === 'px4' ? 0 : 1); act('Next waypoint', async () => { const r = reply((n, v) => n === 'MISSION_CURRENT' && v.seq === seq, 3000); send('MISSION_SET_CURRENT', {seq}); await r; }); }; }
-// The part of the map not covered by the floating panel and the bar.
-function freeBox() { const s = map.getSize(), m = $('mapwrap').getBoundingClientRect(), a = $(tab === 'plan' ? 'p-plan' : 'p-fly').getBoundingClientRect(); return {x0: a.top < m.bottom - 4 && a.width ? a.right - m.left : 0, y0: 100, x1: s.x, y1: s.y}; }
-function fit() { const p = plan.filter(located).map(w => [w.lat, w.lon]); if (V.home) p.push([V.home.lat, V.home.lon]); if (V.lat != null) p.push([V.lat, V.lon]); if (p.length) { follow(false); const b = freeBox(); map.fitBounds(p, {paddingTopLeft: [b.x0 + 46, b.y0 + 46], paddingBottomRight: [70, 56], maxZoom: 18, animate: false}); } }
+function fit() { const p = plan.filter(located).map(w => [w.lat, w.lon]); if (V.home) p.push([V.home.lat, V.home.lon]); if (V.lat != null) p.push([V.lat, V.lon]); if (p.length) { follow(false); map.fitBounds(p, {paddingTopLeft: [46, 46], paddingBottomRight: [70, 46], maxZoom: 18, animate: false}); } }
+let mouse = null; map.on('mousemove', e => { mouse = e.latlng.wrap(); }); map.on('mouseout', () => { mouse = null; });
 let following = true; function follow(v) { following = v; $('follow').setAttribute('aria-pressed', v); }
 $('follow').onclick = () => { follow(!following); }; map.on('dragstart', () => follow(false)); $('fit').onclick = fit; $('clrtrack').onclick = () => { track = []; drawTrack(); };
 
@@ -337,7 +338,21 @@ $('l-baud').innerHTML = [9600, 19200, 38400, 57600, 111100, 115200, 230400, 4608
 const lm = () => document.querySelector('#lmode input:checked')?.value; let lmWas = '';
 function lshow() { const m = lm(); document.querySelectorAll('[data-for]').forEach(e => e.hidden = !e.dataset.for.split(' ').includes(m)); if (m !== lmWas && cfg0[m]) $('l-num').value = cfg0[m]; lmWas = m; $('l-need').hidden = m === 'sim' || !!NATIVE; $('l-go').disabled = m !== 'sim' && !NATIVE; $('l-stop').hidden = !linkCfg; }
 $('lmode').onchange = () => { $('l-err').textContent = ''; lshow(); };
-$('link').onclick = () => { const m = linkCfg?.mode || (NATIVE ? cfg0.mode : 'sim'); $('m-' + m).checked = true; $('l-port').value = cfg0.port; $('l-baud').value = cfg0.baud; $('l-host').value = cfg0.host; $('l-err').textContent = ''; lmWas = ''; lshow(); $('dlg-link').showModal(); };
+const openLink = want => { const m = want || linkCfg?.mode || (NATIVE ? cfg0.mode : 'sim'); $('m-' + m).checked = true; $('l-port').value = cfg0.port; $('l-baud').value = cfg0.baud; $('l-host').value = cfg0.host; $('l-err').textContent = ''; lmWas = ''; lshow(); $('dlg-link').showModal(); };
+// The bar picks a link the way the dialog does. A found COM port or the simulator connects at once; the others ask for their address.
+$('c-baud').innerHTML = $('l-baud').innerHTML; $('c-baud').value = cfg0.baud; let quickPorts = [];
+function quickList(pickIt) {
+  const kinds = [['udplisten', 'UDP listen'], ['udpout', 'UDP to host'], ['tcp', 'TCP'], ['sim', 'Simulator']], was = pickIt || $('c-what').value, sr = quickPorts.length ? quickPorts.map(p => ['port:' + p.path, NATIVE.kind === 'android' ? p.label : p.path.replace('/dev/', '')]) : [['serial', NATIVE?.kind === 'android' ? 'USB cable' : 'COM port']];
+  $('c-what').replaceChildren(...[...sr, ...kinds].map(([v, t]) => new Option(t, v))); $('c-what').value = was; if ($('c-what').selectedIndex < 0) $('c-what').value = was.startsWith('port:') || was === 'serial' ? (quickPorts.some(p => p.path === cfg0.port) ? 'port:' + cfg0.port : sr[0][0]) : 'sim'; quickBaud();
+}
+const quickBaud = () => { $('c-baud').hidden = !/^(serial|port:)/.test($('c-what').value); };
+async function quickScan() { if (!NATIVE || linkCfg || !$('quick').offsetWidth) return; const was = quickPorts.map(p => p.path).join(); try { quickPorts = await NATIVE.ports(); } catch { return; } if (was !== quickPorts.map(p => p.path).join() && document.activeElement !== $('c-what')) quickList(); }
+$('c-what').onchange = quickBaud; quickList(NATIVE ? cfg0.mode : 'sim'); quickScan(); setInterval(() => { if (!atHome() && !document.hidden) quickScan(); }, 4000);
+$('link').onclick = () => {
+  if (linkCfg || !$('quick').offsetWidth) return openLink(); const w = $('c-what').value;
+  if (w === 'sim') return connect({mode: 'sim'}); if (!w.startsWith('port:')) return openLink(w);
+  const a = w.slice(5); cfg0.mode = 'serial'; cfg0.port = a; cfg0.baud = +$('c-baud').value; save('link', cfg0); connect({mode: 'serial', a, b: cfg0.baud});
+};
 $('l-x').onclick = () => $('dlg-link').close(); $('l-stop').onclick = () => { disconnect(); lshow(); };
 $('l-scan').onclick = async () => { $('l-scan').disabled = true; $('l-err').textContent = ''; try { const ps = await NATIVE.ports(); $('portlist').replaceChildren(...ps.map(p => { const b = document.createElement('button'); b.type = 'button'; b.textContent = p.label; b.onclick = () => { $('l-port').value = p.path; }; return b; })); if (ps.length) { if (!ps.some(p => p.path === $('l-port').value)) $('l-port').value = ps[0].path; } else $('l-err').textContent = 'No serial ports found. Plug in the radio or autopilot, then try again.'; } catch (e) { $('l-err').textContent = hint(e.message); } $('l-scan').disabled = false; };
 $('lform').onsubmit = async e => {
@@ -347,7 +362,7 @@ $('lform').onsubmit = async e => {
   if (m !== 'serial' && m !== 'sim' && !(Number.isInteger(n) && n > 0 && n < 65536)) return er('Enter a port number from 1 to 65535.');
   if (m === 'serial') { cfg0.port = port; cfg0.label = $('l-port').dataset.label || ''; cfg0.baud = +$('l-baud').value; } else if (m !== 'sim') { cfg0[m] = n; if (m !== 'udplisten') cfg0.host = host; } if (m !== 'sim') { cfg0.mode = m; save('link', cfg0); }
   const c = m === 'sim' ? {mode: m} : m === 'serial' ? {mode: m, a: port.replace(/^com/i, 'COM'), b: cfg0.baud} : m === 'udplisten' ? {mode: m, a: n} : {mode: m, a: host, b: n};
-  leaveHome(); if (await connect(c) && m === 'sim') $('dlg-link').close(); lshow();
+  leaveHome(); $('c-baud').value = cfg0.baud; quickList(m === 'serial' && quickPorts.some(p => p.path === port) ? 'port:' + port : m); if (await connect(c) && m === 'sim') $('dlg-link').close(); lshow();
 };
 
 // ---------- start screen ----------
@@ -357,7 +372,7 @@ function goHome() { document.body.classList.add('at-home'); const c = lastCfg();
 const lastCfg = () => { const s = load('link', null); if (!s) return null; const c = {...cfg0}, m = c.mode; return m === 'serial' ? c.port ? {mode: m, a: c.port, b: c.baud} : null : m === 'udplisten' ? {mode: m, a: c.udplisten} : {mode: m, a: c.host, b: c[m]}; };
 $('brand').onclick = goHome;
 $('h-sim').onclick = () => { leaveHome(); if (linkCfg) return; demo = true; connect({mode: 'sim'}); link.midair(); };
-$('h-link').onclick = () => { $('link').onclick(); if (NATIVE && $('m-sim').checked) { $('m-serial').checked = true; lshow(); } };
+$('h-link').onclick = () => { openLink(); if (NATIVE && $('m-sim').checked) { $('m-serial').checked = true; lshow(); } };
 $('h-last').onclick = () => { leaveHome(); connect(lastCfg()); };
 $('h-web').hidden = !!NATIVE; $('b-logs').hidden = !NATIVE?.logs; $('b-logs').onclick = () => NATIVE.logs();
 if (NATIVE?.kind === 'android') { $('m-serial-t').textContent = 'USB cable'; $('l-port').placeholder = 'Plug in, then Find'; $('l-port').readOnly = true; }
@@ -373,10 +388,13 @@ function paint() {
   const d = V.home && V.lat != null ? dist(V, V.home) : null, t = V.armed ? Math.floor((Date.now() - V.armedAt) / 1000) : null, f = (v, n = 1) => v == null || !ok ? '–' : v.toFixed(n).replace(/^-(0\.0)$/, '$1');
   const cells = [['Altitude above home', f(V.rel), 'm'], ['Ground speed', f(V.gs), 'm/s'], ['Climb', f(V.climb), 'm/s'], ['Distance to home', ok && d != null ? fmtD(d) : '–', ''], ['Battery', ok && V.volt != null ? V.volt.toFixed(1) + ' V' : '–', ok && V.pct != null ? V.pct + '%' : '', ok && V.pct != null && V.pct <= 20], ['GPS', ok ? FIX[V.fix] ?? '–' : '–', ok && V.sats != null && V.sats < 255 ? V.sats + ' sats' : '', ok && V.fix != null && V.fix < 3], ['Next waypoint', ok && V.wp ? V.wp + (V.kind === 'px4' ? 1 : 0) : '–', ok && V.wpd && V.mode === K().auto ? fmtD(V.wpd) : ''], ['Time armed', t == null || !ok ? '–' : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, '']];
   $('vals').innerHTML = cells.map(([a, v, u, al]) => `<div class="${al ? 'alert' : ''}"><dt>${a}</dt><dd class="num">${v}${u ? ` <small>${u}</small>` : ''}</dd></div>`).join('');
+  if (sub === 'status') { const dg = v => f(v / rad, 1); $('allvals').innerHTML = [['Mode', ok ? modeName() : '–'], ['Armed', ok ? (V.armed ? 'Yes' : 'No') : '–'], ['Roll (°)', dg(V.roll)], ['Pitch (°)', dg(V.pitch)], ['Heading (°)', f(V.hdg, 0)], ['Latitude', f(V.lat, 7)], ['Longitude', f(V.lon, 7)], ['Altitude above sea (m)', f(V.alt)], ['Altitude above home (m)', f(V.rel)], ['Ground speed (m/s)', f(V.gs)], ['Air speed (m/s)', f(V.as)], ['Climb (m/s)', f(V.climb)], ['Throttle (%)', f(V.thr, 0)], ['Battery (V)', f(V.volt, 2)], ['Current (A)', f(V.amp)], ['Battery left (%)', f(V.pct, 0)], ['GPS fix', ok ? FIX[V.fix] ?? '–' : '–'], ['Satellites', f(V.sats, 0)], ['HDOP', f(V.hdop, 2)], ['Next waypoint', cells[6][1]], ['Waypoint distance (m)', f(V.wpd, 0)], ['Radio signal', f(V.rssi, 0)], ['Drone ID', ok ? V.sys : '–']].map(([a, v]) => `<div><dt>${a}</dt><dd class="num">${v}</dd></div>`).join(''); }
+  const g = mouse || (V.lat != null ? {lat: V.lat, lng: V.lon} : null); $('coord').textContent = g ? `${mouse ? 'Pointer' : 'Drone'} ${g.lat.toFixed(6)}, ${g.lng.toFixed(6)}` : '';
+  $('c-what').disabled = $('c-baud').disabled = !!linkCfg;
   $('a-arm').textContent = V.armed ? 'Disarm' : 'Arm'; const off = (id, v) => $(id).disabled = !ok || v; off('a-arm'); off('a-kill'); off('a-takeoff', airborne() || !['copter', 'px4'].includes(V.kind)); off('a-hold', K().hold == null); off('a-rtl', K().rtl == null); off('a-land', K().land == null); off('a-start', K().auto == null); off('a-mode', V.kind === 'other'); off('mode', V.kind === 'other');
   $('p-write').disabled = $('p-read').disabled = !ok || busy; if (!$('q-load').disabled || !ok) $('q-load').disabled = false;
   $('maphint').hidden = !(tab === 'plan' || !linkCfg); $('maphint').textContent = tab === 'plan' ? 'Click to add a waypoint' : linkWhy || 'Not connected. Press Connect to start.';
-  drawCraft(); if (tab !== 'params' && tab !== 'msgs') { drawTrack(); if (following && V.lat != null && ok && tab === 'fly') { const c = map.latLngToContainerPoint([V.lat, V.lon]), b = freeBox(), dx = c.x - (b.x0 + b.x1) / 2, dy = c.y - (b.y0 + b.y1) / 2; if (Math.abs(dx) > (b.x1 - b.x0) * .2 || Math.abs(dy) > (b.y1 - b.y0) * .2) map.panBy([dx, dy], {animate: false}); } }
+  drawCraft(); if (tab !== 'params' && tab !== 'msgs') { drawTrack(); if (following && V.lat != null && ok && tab === 'fly') { const c = map.latLngToContainerPoint([V.lat, V.lon]), b = map.getSize(), dx = c.x - b.x / 2, dy = c.y - b.y / 2; if (Math.abs(dx) > b.x * .2 || Math.abs(dy) > b.y * .2) map.panBy([dx, dy], {animate: false}); } }
 }
 setInterval(paint, 200);
 setInterval(() => { for (const s of stat.values()) { s.r = s.c - s.last; s.last = s.c; }
@@ -386,7 +404,7 @@ setInterval(() => { for (const s of stat.values()) { s.r = s.c - s.last; s.last 
 // ---------- artificial horizon ----------
 function hud() {
   requestAnimationFrame(hud); const c = $('hud'), w = c.clientWidth, h = c.clientHeight; if (!w || !h) return; const r = devicePixelRatio || 1; if (c.width !== Math.round(w * r) || c.height !== Math.round(h * r)) { c.width = Math.round(w * r); c.height = Math.round(h * r); }
-  const g = c.getContext('2d'), ok = live(), F = (s, b) => g.font = `${b ? 700 : 400} ${s}px 'B612 Mono',monospace`; g.setTransform(r, 0, 0, r, 0, 0);
+  const g = c.getContext('2d'), ok = live(), F = (s, b) => g.font = `${b ? 700 : 400} ${s}px ${FONT}`; g.setTransform(r, 0, 0, r, 0, 0);
   const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)); V.sr += wrap(V.roll - V.sr) * .25; V.sp += (V.pitch - V.sp) * .25; V.sy += wrap(V.yaw - V.sy) * .25;
   const cx = w / 2, cy = h / 2 + (h < 200 ? 0 : 8), ppd = h < 200 ? 3 : 4.2, pd = V.sp / rad;
   g.save(); g.translate(cx, cy); g.rotate(-V.sr); g.translate(0, pd * ppd);
@@ -398,17 +416,25 @@ function hud() {
   g.lineCap = 'round'; for (const [col, lw] of [['#fff', 8], ['#ff6b4a', 4.5]]) { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.moveTo(cx - 54, cy); g.lineTo(cx - 22, cy); g.lineTo(cx - 11, cy + 10); g.moveTo(cx + 54, cy); g.lineTo(cx + 22, cy); g.lineTo(cx + 11, cy + 10); g.moveTo(cx, cy); g.lineTo(cx, cy); g.stroke(); } g.lineCap = 'butt';
   g.fillStyle = '#0c1a18d9'; g.fillRect(0, 0, w, 30); const hd = ((V.hdg ?? V.sy / rad) % 360 + 360) % 360; g.save(); g.beginPath(); g.rect(0, 0, w, 30); g.clip(); g.fillStyle = g.strokeStyle = '#fff'; g.lineWidth = 1.5; F(12); g.textAlign = 'center'; for (let a = Math.floor((hd - 60) / 10) * 10; a < hd + 60; a += 10) { const x = cx + (a - hd) * 3.4, m = (a + 360) % 360; if (m % 30) { g.beginPath(); g.moveTo(x, 20); g.lineTo(x, 30); g.stroke(); } else g.fillText({0: 'N', 90: 'E', 180: 'S', 270: 'W'}[m] ?? m, x, 16); } g.restore();
   g.fillStyle = '#ffc18a'; g.fillRect(cx - 23, 0, 46, 30); g.fillStyle = '#24130a'; F(16, 1); g.textAlign = 'center'; g.fillText(ok ? String(Math.round(hd) % 360).padStart(3, '0') : '---', cx, 16);
-  const tape = (x, side, val, step, px1) => { const tw = 50, x0 = side < 0 ? x : x - tw, H0 = 48, H1 = h - 40; g.save(); g.beginPath(); g.rect(x0, H0, tw, H1 - H0); g.clip(); g.fillStyle = '#0c1a188c'; g.fillRect(x0, H0, tw, H1 - H0); g.fillStyle = g.strokeStyle = '#fff'; F(12); g.textAlign = side < 0 ? 'left' : 'right'; const v = val || 0; for (let a = Math.floor((v - 90 / px1) / step) * step; a < v + 90 / px1; a += step) { if (side < 0 && a < 0) continue; const y = cy - (a - v) * px1, e = side < 0 ? x0 + tw : x0; g.beginPath(); g.moveTo(e, y); g.lineTo(e + side * 7, y); g.stroke(); g.fillText(a, side < 0 ? x0 + 7 : x0 + tw - 7, y); } g.restore(); g.fillStyle = '#0c1a18'; g.fillRect(x0, cy - 13, tw, 26); g.fillStyle = '#fff'; F(15, 1); g.textAlign = 'center'; g.fillText(ok && val != null ? Math.abs(val) >= 100 ? val.toFixed(0) : val.toFixed(1) : '–', x0 + tw / 2, cy + 1); };
+  const big = h >= 200; const tape = (x, side, val, step, px1) => { const tw = 50, x0 = side < 0 ? x : x - tw, H0 = 48, H1 = h - (big ? 60 : 40); g.save(); g.beginPath(); g.rect(x0, H0, tw, H1 - H0); g.clip(); g.fillStyle = '#0c1a188c'; g.fillRect(x0, H0, tw, H1 - H0); g.fillStyle = g.strokeStyle = '#fff'; F(12); g.textAlign = side < 0 ? 'left' : 'right'; const v = val || 0; for (let a = Math.floor((v - 90 / px1) / step) * step; a < v + 90 / px1; a += step) { if (side < 0 && a < 0) continue; const y = cy - (a - v) * px1, e = side < 0 ? x0 + tw : x0; g.beginPath(); g.moveTo(e, y); g.lineTo(e + side * 7, y); g.stroke(); g.fillText(a, side < 0 ? x0 + 7 : x0 + tw - 7, y); } g.restore(); g.fillStyle = '#0c1a18'; g.fillRect(x0, cy - 13, tw, 26); g.fillStyle = '#fff'; F(15, 1); g.textAlign = 'center'; g.fillText(ok && val != null ? Math.abs(val) >= 100 ? val.toFixed(0) : val.toFixed(1) : '–', x0 + tw / 2, cy + 1); };
   tape(0, -1, V.gs, 2, 11); tape(w, 1, V.rel, 5, 5); F(12); g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText('m/s', 7, 40); g.textAlign = 'right'; g.fillText('m', w - 7, 40);
-  g.fillStyle = '#0c1a18d9'; g.fillRect(0, h - 32, w, 32); g.fillStyle = '#fff'; F(14, 1); g.textAlign = 'left'; g.fillText(ok ? modeName() : V.hb ? 'Link lost' : 'No drone', 10, h - 15); g.textAlign = 'right'; g.fillText(!ok ? '' : V.armed ? 'Armed' : 'Disarmed', w - 10, h - 15); if (ok && V.armed) { const tw = g.measureText('Armed').width; g.fillStyle = '#ff6b4a'; g.beginPath(); g.arc(w - 20 - tw, h - 16, 5, 0, 7); g.fill(); }
+  if (ok && !V.armed) { F(big ? 22 : 17, 1); g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = '#10211f'; const y = cy + (big ? 44 : 32); g.strokeText('DISARMED', cx, y); g.fillStyle = '#ff6b4a'; g.fillText('DISARMED', cx, y); }
+  const lh = 22, top = h - lh * (big ? 2 : 1); g.fillStyle = '#0c1a18e6'; g.fillRect(0, top, w, h - top); F(13, 1);
+  const put = (l, r, y, badL, badR) => { g.textAlign = 'left'; g.fillStyle = badL ? '#ff8d7a' : '#fff'; g.fillText(l, 7, y); g.textAlign = 'right'; g.fillStyle = badR ? '#ff8d7a' : '#fff'; g.fillText(r, w - 7, y); };
+  const bat = ok && V.volt != null ? `Bat ${V.volt.toFixed(1)} V${V.pct != null ? ` ${V.pct}%` : ''}` : 'Bat –', gps = ok && V.fix != null ? `GPS: ${V.fix === 0 ? 'none' : FIX[V.fix] ?? '–'}${V.sats < 255 ? `, ${V.sats} sats` : ''}` : 'GPS –';
+  if (big) put(bat, gps, h - lh / 2, V.pct != null && V.pct <= 20, V.fix != null && V.fix < 3);
+  put(ok ? modeName() : V.hb ? 'Link lost' : 'No drone', !ok ? '' : big ? (V.armed ? 'Armed' : 'Disarmed') : bat, top + lh / 2, false, big ? ok && V.armed : V.pct != null && V.pct <= 20);
 }
 
 // ---------- views ----------
-function show(t) { tab = t; for (const x of ['fly', 'plan', 'params', 'msgs']) { $('p-' + x).hidden = x !== t; $('t-' + x).setAttribute('aria-selected', x === t); } const m = t === 'fly' || t === 'plan'; $('mapwrap').hidden = !m; $('main').classList.toggle('split', m); map.closePopup(); if (m) { map.invalidateSize(false); drawPlan(); drawGrid(); } if (t === 'plan') listPlan(); paint(); }
+let sub = 'acts';
+function showSub(t) { sub = t; for (const x of ['quick', 'acts', 'status']) { $('u-' + x).hidden = x !== t; $('s-' + x).setAttribute('aria-selected', x === t); } paint(); }
+document.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { save('sub', b.dataset.sub); showSub(b.dataset.sub); });
+function show(t) { tab = t; for (const x of ['fly', 'plan', 'params', 'msgs']) { $('p-' + x).hidden = x !== t; $('t-' + x).setAttribute('aria-selected', x === t); } $('p-wps').hidden = t !== 'plan'; const m = t === 'fly' || t === 'plan'; $('mapwrap').hidden = !m; $('main').dataset.view = t; map.closePopup(); if (m) { map.invalidateSize(false); drawPlan(); drawGrid(); } if (t === 'plan') listPlan(); paint(); }
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => show(b.dataset.tab));
 
 if (!NATIVE && !load('plan', null)) plan = SAMPLE();
-setLayer(SRC[layer] || layer === 'grid' ? layer : 'sat'); show('fly'); goHome(); hud();
+setLayer(SRC[layer] || layer === 'grid' ? layer : 'sat'); show('fly'); showSub(['quick', 'status'].includes(load('sub', '')) ? load('sub', '') : 'acts'); goHome(); hud();
 $('dlg-link').addEventListener('close', () => $('l-err').textContent = '');
 if (!NATIVE && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }

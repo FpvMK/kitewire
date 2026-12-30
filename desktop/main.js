@@ -93,7 +93,7 @@ const boundsFile = () => path.join(app.getPath('userData'), 'window.json');
 app.whenReady().then(() => {
   protocol.handle('kitewire', serve); Menu.setApplicationMenu(null);
   let b = {}; try { b = JSON.parse(fs.readFileSync(boundsFile(), 'utf8')); } catch {}
-  win = new BrowserWindow({width: b.width || 1320, height: b.height || 860, minWidth: 380, minHeight: 480, backgroundColor: '#163c41', title: 'Kitewire', icon: path.join(WEB, 'icon-512.png'), webPreferences: {preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false}});
+  win = new BrowserWindow({width: b.width || 1320, height: b.height || 860, minWidth: 380, minHeight: 480, backgroundColor: '#10211f', title: 'Kitewire', icon: path.join(WEB, 'icon-512.png'), webPreferences: {preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false}});
   if (b.max) win.maximize();
   win.on('close', () => { try { fs.writeFileSync(boundsFile(), JSON.stringify({...win.getNormalBounds(), max: win.isMaximized()})); } catch {} stop(link); });
   win.webContents.session.setPermissionRequestHandler((_w, _p, cb) => cb(false));
