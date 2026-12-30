@@ -4,24 +4,12 @@
 <meta name="description" content="Ground control for ArduPilot and PX4 drones on Windows, Ubuntu and Android.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://server.arcgisonline.com; font-src 'self'; object-src 'none'; base-uri 'none'">
-<meta name="theme-color" content="#10211f"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#2b2b2b"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="vendor/leaflet.css"><link rel="stylesheet" href="style.css">
 </head><body class="at-home">
 
 <div id="home"><div id="hello">
-  <svg id="scene" viewBox="260 400 1100 440" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-    <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#163c41"/><stop offset=".42" stop-color="#4f6a66"/><stop offset=".62" stop-color="#d98568"/><stop offset=".78" stop-color="#ffc18a"/></linearGradient>
-    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0c9"/><stop offset="1" stop-color="#ff8a5c"/></linearGradient></defs>
-    <path fill="url(#sky)" d="M0 0h1600v900H0z"/>
-    <circle cx="1010" cy="596" r="104" fill="url(#sun)"/>
-    <g fill="#ffd9b0" opacity=".55"><path d="M120 470q160-26 330-8t290-4q-150 28-300 26T120 470z"/><path d="M1130 420q130-18 250-4t240-6q-120 24-250 22t-240-12z"/><path d="M700 520q120-12 220-2t190-2q-100 16-210 14t-200-10z"/></g>
-    <path fill="#b5705f" d="M0 640q160-88 300-60t260-10 270 34 260-26 250 10 260-30v342H0z"/>
-    <path fill="#6d5550" d="M0 700q180-70 360-34t330-14 310 40 300-36 300 20v224H0z"/>
-    <path fill="#2f4541" d="M0 756q220-52 430-18t380 22 380-30 410 20v150H0z"/>
-    <path fill="#10211f" d="M0 842q300-70 640-44t500 18 460-24v108H0z"/>
-    <g fill="#10211f"><path d="M848 806l5-44q-8-4-7-18 1-15 13-16 11 0 13 13l17 9-2 5-15-5 1 14 6 42h-8l-7-36-7 36z"/><circle cx="861" cy="720" r="8.5"/><path d="M884 741l10 6-3 5-10-6zM891 742l5-14 1.6.6-5 14z"/></g>
-  </svg>
   <div class="in"><h1>Kitewire</h1><p>Ground control for ArduPilot and PX4 drones.</p>
     <button id="h-link" class="main">Connect a drone</button><button id="h-last" hidden></button><button id="h-sim">Fly the simulator</button>
     <p id="h-web" hidden>You’re in the browser, where only the simulator flies. To link a real drone, <a href="https://fpvmk.github.io/kitewire/#download">get the app for Windows, Ubuntu or Android</a>.</p></div>

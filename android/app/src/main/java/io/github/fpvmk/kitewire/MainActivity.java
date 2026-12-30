@@ -28,7 +28,7 @@ public class MainActivity extends Activity {
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-    web = new WebView(this); web.setBackgroundColor(0xff10211f); setContentView(web);
+    web = new WebView(this); web.setBackgroundColor(0xff1e1e1e); setContentView(web);
     WebSettings s = web.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setTextZoom(100);
     WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
     web.setWebViewClient(new WebViewClient() {

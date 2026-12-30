@@ -44,4 +44,4 @@ cd android && gradle assembleDebug       # Android app, needs the Android SDK
 
 ## Credits
 
-Maps: © OpenStreetMap contributors; imagery © Esri, Maxar, Earthstar Geographics. Uses [Leaflet](https://leafletjs.com), [Electron](https://www.electronjs.org), [serialport](https://serialport.io) and [usb-serial-for-android](https://github.com/mik3y/usb-serial-for-android). Fonts: Barlow, Unbounded and B612 Mono (OFL).
+Maps: © OpenStreetMap contributors; imagery © Esri, Maxar, Earthstar Geographics. Uses [Leaflet](https://leafletjs.com), [Electron](https://www.electronjs.org), [serialport](https://serialport.io) and [usb-serial-for-android](https://github.com/mik3y/usb-serial-for-android).
