@@ -55,7 +55,7 @@ function disconnect(why) {
 }
 async function connect(cfg) {
   if (link || linkCfg) disconnect();
-  const id = ++linkId; linkCfg = cfg; linkWhy = ''; stat.clear(); $('insp').innerHTML = ''; rxN = lost = 0; seqs = {}; parser = new MAV.Parser(onMsg); paint();
+  const id = ++linkId; linkCfg = cfg; linkWhy = ''; quickList(cfg.mode !== 'serial' ? cfg.mode : quickPorts.some(p => p.path === cfg.a) ? 'port:' + cfg.a : 'serial'); stat.clear(); $('insp').innerHTML = ''; rxN = lost = 0; seqs = {}; parser = new MAV.Parser(onMsg); paint();
   if (cfg.mode === 'sim') { link = new Sim(d => id === linkId && parser.push(d), simMission()); open = true; return true; }
   // The simulator's demo route must never be mistaken for a real drone's mission.
   if (plan.length && JSON.stringify(plan) === load('simplan', '')) { plan = []; undo = []; commit(); }
