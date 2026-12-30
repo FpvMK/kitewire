@@ -19,7 +19,7 @@ async function page() { // DevTools connection to the app's WebView
     await wait(3000); shot('android-home.png'); console.log('ok   USB driver answers:', JSON.stringify(await ev(() => NATIVE.ports())));
     const tap = s => ev(s => { document.querySelector(s).click(); }, s), set = (s, v) => ev(([s, v]) => { document.querySelector(s).value = v; }, [s, v]), text = s => ev(s => document.querySelector(s).textContent, s);
     await tap('#h-link'); await tap('#m-tcp'); await set('#l-host', '10.0.2.2'); await set('#l-num', '5790'); await tap('#l-go');
-    await until('TCP finds the drone', async () => /TCP 10/.test(await text('#linktext')));
+    await until('TCP finds the drone', async () => /TCP 10/.test(await text('#linktext'))).catch(async e => { throw new Error(`${e.message}, link: ${await text('#linktext')}, dialog: ${await text('#l-err')}, log: ${await text('#log')}`); });
     await tap('#a-takeoff'); await set('#k-n', '15'); await tap('#k-y'); await until('takes off', () => V.tcp.armed && V.tcp.z > 12); await wait(2500); shot('android-fly.png');
     await tap('#a-rtl'); await until('returns home', () => V.tcp.mode === 6); console.log('PASS');
   } catch (e) { console.error('FAIL', e.message); try { shot('android-fail.png'); console.log('CRASH LOG\n' + String(adb('logcat', '-b', 'all', '-d')).split('\n').filter(l => / F DEBUG| F libc|FATAL|AndroidRuntime|Abort|chromium|lowmemory|lmkd|am_kill|am_proc_died/.test(l) && !/crashpad/.test(l)).slice(-70).join('\n')); console.log(String(adb('logcat', '-d', '-t', '4000')).split('\n').filter(l => /kitewire|chromium|AndroidRuntime|WebView/i.test(l)).slice(-40).join('\n')); } catch {} process.exitCode = 1; }

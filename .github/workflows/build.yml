@@ -86,7 +86,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: {name: app-android, path: '*.apk'}
   screens:
-    if: always() && github.ref == 'refs/heads/main'
+    if: always() && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
     needs: [windows, ubuntu, android]
     runs-on: ubuntu-latest
     permissions: {contents: write}

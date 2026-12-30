@@ -17,7 +17,7 @@ async function until(what, f, ms = 15000) { for (const t = Date.now(); Date.now(
     await p.click('#h-link'); await p.check('#m-udplisten'); await p.fill('#l-num', '14577'); await p.click('#l-go');
     await until('UDP listen finds the drone', async () => /UDP 14577/.test(await p.textContent('#linktext')) && !await p.isVisible('#dlg-link'));
     await p.click('#a-takeoff'); await p.fill('#k-n', '15'); await p.click('#k-y'); await until('takes off over UDP', () => V.udp.armed && V.udp.z > 12, 20000);
-    await p.click('#t-plan'); await p.mouse.click(900, 300); await p.mouse.click(1000, 420); await p.click('#p-write'); await until('mission written', () => V.udp.items.length === 3);
+    await p.click('#t-plan'); const box = await p.locator('#map').boundingBox(); for (const [x, y] of [[.7, .35], [.8, .6]]) await p.mouse.click(box.x + box.width * x, box.y + box.height * y); await p.click('#p-write'); await until('mission written', () => V.udp.items.length === 3);
     await p.click('#t-fly'); await p.click('#a-start'); await p.click('#k-y'); await until('mission starts', () => V.udp.mode === 3); await wait(2500); await p.screenshot({path: out + '/fly.png'}); for (const t of ['quick', 'status']) { await p.click('#s-' + t); await wait(400); await p.screenshot({path: out + `/fly-${t}.png`}); } await p.click('#t-plan'); await wait(2000); await p.screenshot({path: out + '/plan.png'}); await p.click('#t-msgs'); await wait(1200); await p.screenshot({path: out + '/messages.png'}); await p.click('#t-fly'); await p.click('#s-acts');
     await p.click('#a-rtl'); await until('returns home', () => V.udp.mode === 6);
     await link('tcp', async () => { await p.fill('#l-host', '127.0.0.1'); await p.fill('#l-num', '5790'); });
