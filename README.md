@@ -15,6 +15,8 @@ Ground control for ArduPilot and PX4 drones, inspired by Mission Planner. For Wi
 - Artificial horizon, live readings, voice callouts, and flight actions with confirmations
 - Mission planning that opens and saves Mission Planner waypoint files
 - Calibration of the accelerometer, level, gyro and compass, a motor test, and ESC calibration for ArduCopter and PX4 with PWM or OneShot ESCs
+- Radio calibration for ArduPilot and PX4
+- A Mixers tab to choose the channel for each stick and switch, the flight modes, the ArduCopter frame, and what each motor or servo output does
 - Parameter editing, drone messages and a MAVLink inspector
 - Flight logs in `.tlog` format (PC app)
 
@@ -33,7 +35,7 @@ The 32-bit Windows version uses Electron 43, the last series with 32-bit support
 
 ## Before you fly
 
-Every build is tested against a simulated drone, not real hardware. Make your first connection with the propellers off, check that the readings and modes are right, and keep your RC transmitter in hand. Calibration was tested against ArduCopter 4.7.3 in simulation. It was also tested against PX4's own firmware (a 1.17 development build) in simulation, with simulated sensors. No ESC has been calibrated with it yet. Take the propellers off before any motor test or ESC calibration. Radio calibration, frame choice and flight mode setup still need Mission Planner or QGroundControl.
+Every build is tested against a simulated drone, not real hardware. Make your first connection with the propellers off, check that the readings and modes are right, and keep your RC transmitter in hand. Calibration was tested against ArduCopter 4.7.3 in simulation. It was also tested against PX4's own firmware (a 1.17 development build) in simulation, with simulated sensors. No ESC has been calibrated with it yet. Take the propellers off before any motor test or ESC calibration. Radio calibration and the Mixers tab were tested the same way, with a simulated transmitter. Take the propellers off before you change outputs, and check every stick, switch and motor direction before you fly.
 
 ## Build it yourself
 
@@ -41,6 +43,7 @@ Every build is tested against a simulated drone, not real hardware. Make your fi
 cd desktop && npm install && npm start   # PC app
 node test/vehicle.js                     # simulated drones: UDP to port 14577, TCP on 5790, a PX4 stand-in on 5791
 node test/calibrate.js <app>             # tests the Calibrate tab; set SITL and SITL_PARAMS to use ArduPilot's own firmware, or PX4 for PX4's
+node test/mixers.js <app>                # tests radio calibration and the Mixers tab, with the same settings
 cd android && gradle assembleDebug       # Android app, needs the Android SDK
 ```
 

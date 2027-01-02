@@ -22,7 +22,7 @@ const RESULT = ['accepted','refused for now','denied','not supported','failed','
 // ---------- state ----------
 let link = null, linkCfg = null, parser = null, open = false, linkId = 0, linkWhy = '';
 let V = fresh(), seen = new Map(), stat = new Map(), rxN = 0, lost = 0, seqs = {}, tab = 'fly', track = [];
-let cal = null, longText = null; // the Calibrate tab; the parts of a long drone message
+let cal = null, radio = null, mix = null, longText = null; // the Calibrate tab; the parts of a long drone message
 let plan = load('plan', []), undo = [], sel = -1, params = new Map(), pcount = 0, sentWarn = false;
 function fresh() { return {sys: 0, comp: 1, hb: 0, kind: 'other', type: 0, mode: null, armed: false, armedAt: 0, roll: 0, pitch: 0, yaw: 0, sr: 0, sp: 0, sy: 0}; }
 const live = () => V.hb && Date.now() - V.hb < 5000;
@@ -49,7 +49,7 @@ function ask({title, text, yes, danger, num}) {
 
 // ---------- link ----------
 const send = (n, v = {}) => { if (link && open) link.write(MAV.encode(n, {target_system: V.sys, target_component: V.comp, ...v}, {v2: parser?.v2 ?? true})); };
-function resetVehicle() { V = fresh(); track = []; params.clear(); pcount = 0; $('ptab').innerHTML = ''; $('q-save').disabled = true; $('q-info').textContent = 'Load the list to view and change settings stored on the drone.'; sentWarn = false; longText = null; cal?.reset(); waiters.splice(0).forEach(w => w.no(new Error('Link closed'))); drawTrack(); }
+function resetVehicle() { V = fresh(); track = []; params.clear(); pcount = 0; $('ptab').innerHTML = ''; $('q-save').disabled = true; $('q-info').textContent = 'Load the list to view and change settings stored on the drone.'; sentWarn = false; longText = null; cal?.reset(); radio?.reset(); mix?.reset(); waiters.splice(0).forEach(w => w.no(new Error('Link closed'))); drawTrack(); }
 function disconnect(why) {
   linkId++; link?.close(); link = null; open = false; linkCfg = null; seen.clear(); linkWhy = why || ''; resetVehicle(); $('veh').hidden = true; paint();
   if (why) say(why, true);
@@ -108,8 +108,10 @@ const N = {
   NAV_CONTROLLER_OUTPUT(v) { V.wpd = v.wp_dist; }, MISSION_CURRENT(v) { if (V.wp !== v.seq) { if (V.wp != null && V.mode === K().auto) speak('Waypoint ' + (v.seq + (V.kind === 'px4' ? 1 : 0))); V.wp = v.seq; drawPlan(); } }, EXTENDED_SYS_STATE(v) { V.landed = v.landed_state; },
   HOME_POSITION(v) { const h = {lat: v.latitude / 1e7, lon: v.longitude / 1e7, alt: v.altitude / 1000}; if (!V.home || dist(h, V.home) > .5) { V.home = h; drawPlan(); drawGrid(); } },
   STATUSTEXT(v) { if (/^\[cal\]/.test(v.text)) return log(v.text, v.severity <= 3); v.severity <= 4 ? say(v.text, true) : log(v.text); if (v.severity === 5 || v.severity === 6) toast(v.text); },
+  RC_CHANNELS(v) { const ch = []; for (let i = 1; i <= 18; i++) ch.push(v[`chan${i}_raw`]); let n = v.chancount; if (!n || n > 18) n = ch.filter(x => x && x < 65535).length; V.rc = {at: Date.now(), n: ch.some(x => x >= 800 && x <= 2200) ? n : 0, ch: ch.slice(0, n)}; radio?.input(); mix?.input(); },
+  SERVO_OUTPUT_RAW(v) { if (!v.port) { V.servo = []; for (let i = 1; i <= 16; i++) V.servo.push(v[`servo${i}_raw`]); } },
   RADIO_STATUS(v) { V.rssi = v.rssi; },
-  PARAM_VALUE(v) { const o = params.get(v.param_id), val = MAV.paramFromWire(v.param_value, v.param_type, V.kind === 'px4'); params.set(v.param_id, {val, type: v.param_type, i: v.param_index < 65535 ? v.param_index : o?.i}); if (v.param_count) pcount = v.param_count; pAt = Date.now(); },
+  PARAM_VALUE(v) { const o = params.get(v.param_id), val = MAV.paramFromWire(v, V.kind === 'px4'); params.set(v.param_id, {val, type: v.param_type, i: v.param_index < 65535 ? v.param_index : o?.i}); if (v.param_count) pcount = v.param_count; pAt = Date.now(); },
 };
 let pAt = 0, demo = true; // the opening demo shows the whole route
 function onMsg(n, v, m) {
@@ -391,7 +393,7 @@ $('h-web').hidden = !!NATIVE; $('b-logs').hidden = !NATIVE?.logs; $('b-logs').on
 if (NATIVE?.kind === 'android') { $('m-serial-t').textContent = 'USB cable'; $('l-port').placeholder = 'Plug in, then Find'; $('l-port').readOnly = true; }
 // Android back button: close what is open, else go to the start screen. False lets the system take over.
 window.kwBack = () => { const d = document.querySelector('dialog[open]'); if (d) { d.close(); return true; } if (tab !== 'fly') { show('fly'); return true; } if (!atHome()) { goHome(); return true; } return false; };
-addEventListener('keydown', e => { if (e.target.closest?.('input,select') || document.querySelector('dialog[open]') || atHome() || e.ctrlKey || e.altKey || e.metaKey) return; const t = {1: 'fly', 2: 'plan', 3: 'params', 4: 'cal', 5: 'msgs'}[e.key]; if (t) show(t); else if (e.key === 'f') $('follow').click(); });
+addEventListener('keydown', e => { if (e.target.closest?.('input,select') || document.querySelector('dialog[open]') || atHome() || e.ctrlKey || e.altKey || e.metaKey) return; const t = {1: 'fly', 2: 'plan', 3: 'params', 4: 'cal', 5: 'mix', 6: 'msgs'}[e.key]; if (t) show(t); else if (e.key === 'f') $('follow').click(); });
 
 // ---------- painting ----------
 const FIX = ['No GPS', 'No fix', '2D', '3D', 'DGPS', 'RTK float', 'RTK fixed'];
@@ -407,7 +409,7 @@ function paint() {
   $('a-arm').textContent = V.armed ? 'Disarm' : 'Arm'; const off = (id, v) => $(id).disabled = !ok || v; off('a-arm'); off('a-kill'); off('a-takeoff', airborne() || !['copter', 'px4'].includes(V.kind)); off('a-hold', K().hold == null); off('a-rtl', K().rtl == null); off('a-land', K().land == null); off('a-start', K().auto == null); off('a-mode', V.kind === 'other'); off('mode', V.kind === 'other');
   $('p-write').disabled = $('p-read').disabled = !ok || busy; if (!$('q-load').disabled || !ok) $('q-load').disabled = false;
   $('maphint').hidden = !(tab === 'plan' || !linkCfg); $('maphint').textContent = tab === 'plan' ? 'Click to add a waypoint' : linkWhy || 'Not connected. Press Connect to start.';
-  cal?.paint(); drawCraft(); if (tab === 'fly' || tab === 'plan') { drawTrack(); if (following && V.lat != null && ok && tab === 'fly') { const c = map.latLngToContainerPoint([V.lat, V.lon]), b = map.getSize(), dx = c.x - b.x / 2, dy = c.y - b.y / 2; if (Math.abs(dx) > b.x * .2 || Math.abs(dy) > b.y * .2) map.panBy([dx, dy], {animate: false}); } }
+  cal?.paint(); mix?.paint(); drawCraft(); if (tab === 'fly' || tab === 'plan') { drawTrack(); if (following && V.lat != null && ok && tab === 'fly') { const c = map.latLngToContainerPoint([V.lat, V.lon]), b = map.getSize(), dx = c.x - b.x / 2, dy = c.y - b.y / 2; if (Math.abs(dx) > b.x * .2 || Math.abs(dy) > b.y * .2) map.panBy([dx, dy], {animate: false}); } }
 }
 setInterval(paint, 200);
 setInterval(() => { for (const s of stat.values()) { s.r = s.c - s.last; s.last = s.c; }
@@ -443,10 +445,11 @@ function hud() {
 let sub = 'acts';
 function showSub(t) { sub = t; for (const x of ['quick', 'acts', 'status']) { $('u-' + x).hidden = x !== t; $('s-' + x).setAttribute('aria-selected', x === t); } paint(); }
 document.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { save('sub', b.dataset.sub); showSub(b.dataset.sub); });
-function show(t) { tab = t; for (const x of ['fly', 'plan', 'params', 'cal', 'msgs']) { $('p-' + x).hidden = x !== t; $('t-' + x).setAttribute('aria-selected', x === t); } $('p-wps').hidden = t !== 'plan'; const m = t === 'fly' || t === 'plan'; $('mapwrap').hidden = !m; $('main').dataset.view = t; map.closePopup(); if (m) { map.invalidateSize(false); drawPlan(); drawGrid(); } if (t === 'plan') listPlan(); cal.show(t === 'cal'); paint(); }
+function show(t) { tab = t; for (const x of ['fly', 'plan', 'params', 'cal', 'mix', 'msgs']) { $('p-' + x).hidden = x !== t; $('t-' + x).setAttribute('aria-selected', x === t); } $('p-wps').hidden = t !== 'plan'; const m = t === 'fly' || t === 'plan'; $('mapwrap').hidden = !m; $('main').dataset.view = t; map.closePopup(); if (m) { map.invalidateSize(false); drawPlan(); drawGrid(); } if (t === 'plan') listPlan(); cal.show(t === 'cal'); mix.show(t === 'mix'); paint(); }
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => show(b.dataset.tab));
 
-cal = Calibrate({vehicle: () => V, live, send, command, ask, getParam, setParam, allParams, log, speak});
+const api = {vehicle: () => V, live, send, command, ask, getParam, setParam, allParams, log, speak, sim: () => linkCfg?.mode === 'sim', progress: () => [params.size, pcount], modes: () => K().modes};
+radio = Radio(api); mix = Mixers(api); cal = Calibrate({...api, radio});
 if (!NATIVE && !load('plan', null)) plan = SAMPLE();
 setLayer(SRC[layer] || layer === 'grid' ? layer : 'sat'); show('fly'); showSub(['quick', 'status'].includes(load('sub', '')) ? load('sub', '') : 'acts'); goHome(); hud();
 $('dlg-link').addEventListener('close', () => $('l-err').textContent = '');

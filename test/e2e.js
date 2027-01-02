@@ -22,7 +22,7 @@ async function until(what, f, ms = 15000) { for (const t = Date.now(); Date.now(
     await p.click('#a-rtl'); await until('returns home', () => V.udp.mode === 6);
     await link('tcp', async () => { await p.fill('#l-host', '127.0.0.1'); await p.fill('#l-num', '5790'); });
     await until('TCP finds the drone', async () => /TCP 127/.test(await p.textContent('#linktext')) && !await p.isVisible('#dlg-link'));
-    await p.click('#t-params'); await p.click('#q-load'); await until('parameters load', async () => /40 parameters/.test(await p.textContent('#q-info'))); await p.screenshot({path: out + '/settings.png'});
+    await p.click('#t-params'); await p.click('#q-load'); await until('parameters load', async () => /131 parameters/.test(await p.textContent('#q-info'))); await p.screenshot({path: out + '/settings.png'});
     await link('tcp', async () => { await p.fill('#l-num', '5999'); }); await until('refused link explained', async () => /Nothing answered/.test(await p.textContent('#l-err')));
     await link('serial', async () => { await p.fill('#l-port', process.platform === 'win32' ? 'COM99' : '/dev/ttyUSB99'); });
     await until('missing port explained', async () => /was not found/.test(await p.textContent('#l-err')));

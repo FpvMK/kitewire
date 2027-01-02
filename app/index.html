@@ -22,6 +22,7 @@
     <button role="tab" id="t-plan" data-tab="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="l" d="M5 18.5 9.5 7l6 9L19.5 5.5"/><g class="a"><circle cx="5" cy="18.5" r="2.8"/><circle cx="9.5" cy="7" r="2.8"/><circle cx="15.5" cy="16" r="2.8"/><circle cx="19.5" cy="5.5" r="2.8"/></g></svg>Plan</button>
     <button role="tab" id="t-params" data-tab="params"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="l" d="M3 6h18M3 12h18M3 18h18"/><path class="a" d="M14 3h4v6h-4zM5 9h4v6H5zM12 15h4v6h-4z"/></svg>Settings</button>
     <button role="tab" id="t-cal" data-tab="cal"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="l" d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle class="l" cx="12" cy="12" r="7"/><circle class="a" cx="12" cy="12" r="3"/></svg>Calibrate</button>
+    <button role="tab" id="t-mix" data-tab="mix"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="l" d="M3 5h6l6 14h6M3 19h6l1.7-4M13.3 9 15 5h6"/><g class="a"><circle cx="3.5" cy="5" r="2.3"/><circle cx="3.5" cy="19" r="2.3"/><circle cx="20.5" cy="5" r="2.3"/><circle cx="20.5" cy="19" r="2.3"/></g></svg>Mixers</button>
     <button role="tab" id="t-msgs" data-tab="msgs"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="l" d="M3 4h18v13H11l-5 4v-4H3z"/><path class="b" d="M7 8.5h10M7 12.5h7"/></svg>Messages</button>
   </nav>
   <select id="veh" aria-label="Active drone" hidden></select>
@@ -60,12 +61,17 @@
     <div class="side"><button id="q-load">Load from drone</button><button id="q-save" disabled>Save to file</button><label for="q-find">Search</label><input id="q-find" type="search" placeholder="RTL_ALT">
       <p id="q-info" class="dim" role="status">Load the list to view and change parameters stored on the drone.</p></div>
     <div class="scroll"><table><thead><tr><th>Name</th><th>Value</th><th></th></tr></thead><tbody id="ptab"></tbody></table></div></div>
-  <div class="page" id="p-cal" hidden>
-    <div id="x-list" role="tablist" aria-label="Calibrations"><button role="tab" data-cal="accel">Accelerometer<small></small></button><button role="tab" data-cal="level">Level<small></small></button><button role="tab" data-cal="gyro">Gyro<small></small></button><button role="tab" data-cal="mag">Compass<small></small></button><button role="tab" data-cal="motor">Motors</button><button role="tab" data-cal="esc">ESC calibration</button></div>
-    <div id="x-body"><p id="x-why" class="note" role="status" hidden></p>
+  <div class="page split" id="p-cal" hidden>
+    <div id="x-list" class="mside" role="tablist" aria-label="Calibrations"><button role="tab" data-cal="accel">Accelerometer<small></small></button><button role="tab" data-cal="level">Level<small></small></button><button role="tab" data-cal="gyro">Gyro<small></small></button><button role="tab" data-cal="mag">Compass<small></small></button><button role="tab" data-cal="radio">Radio</button><button role="tab" data-cal="motor">Motors</button><button role="tab" data-cal="esc">ESC calibration</button></div>
+    <div id="x-body" class="mbody"><p id="x-why" class="note" role="status" hidden></p>
       <section id="x-sensor"><h2 id="x-title"></h2><p id="x-text"></p>
         <div class="row"><button id="x-start" class="main">Start</button><button id="x-next" class="main" hidden>Next</button><button id="x-stop" hidden>Cancel</button><button id="x-boot" hidden>Restart the drone</button></div>
         <p id="x-msg" role="status" aria-live="polite"></p><div id="x-bars"></div><ul id="x-poses"></ul><ul id="x-said" class="dim"></ul><p id="x-live" class="num dim"></p></section>
+      <section id="x-radio" hidden><h2>Radio</h2><p>Teaches the drone how far your transmitter’s sticks and switches move.</p>
+        <p class="note bad">Take every propeller off first. Moving the sticks can arm some drones.</p><p id="r-why"></p>
+        <label class="tick" id="r-tick"><input type="checkbox" id="r-props"> All propellers are off</label>
+        <div class="row"><button id="r-go" class="main">Start</button><button id="r-next" class="main" hidden>Next</button><button id="r-stop" hidden>Cancel</button></div>
+        <p id="r-msg" role="status" aria-live="polite"></p><p id="r-note"></p><div id="r-bars"></div></section>
       <section id="x-motor" hidden><h2>Motor test</h2><p>Spins one motor at a time, so you can check that each one is in the right place and turns the right way.</p>
         <p class="note bad">Take every propeller off first. Hold the drone down and keep clear of the motors. They need the flight battery.</p>
         <label class="tick"><input type="checkbox" id="x-props"> All propellers are off</label>
@@ -81,6 +87,13 @@
           <label class="tick"><input type="checkbox" id="x-pprops"> All propellers are off</label><label class="tick"><input type="checkbox" id="x-pbat"> The battery is unplugged</label><button id="x-pgo" class="main">Start</button></div>
         <p id="x-pmsg" role="status" aria-live="assertive"></p><button id="x-pagain" hidden>Read the settings again</button><p id="x-emsg" class="warn" role="alert"></p></section>
     </div></div>
+  <div class="page split" id="p-mix" hidden>
+    <div class="mside" role="tablist" aria-label="Mixers"><button role="tab" data-mix="sticks">Sticks</button><button role="tab" data-mix="switches">Switches</button><button role="tab" data-mix="outputs">Motors and servos</button></div>
+    <div class="mbody" id="m-body"><p id="m-why" class="note" role="status" hidden></p><button id="m-again" hidden>Read the settings again</button>
+      <p data-about="sticks">Choose which transmitter channel moves what. Press Detect and move the stick, and Kitewire finds the channel.</p><p data-about="switches" hidden>Choose what your switches and knobs do.</p><p data-about="outputs" hidden>Choose which motor or servo each output drives.</p>
+      <div id="m-find" class="note" hidden><span id="m-say" role="status" aria-live="polite"></span> <button id="m-nofind">Cancel</button></div><div id="m-warn" class="note bad" hidden></div>
+      <div id="m-rows"></div>
+      <div id="m-foot" hidden><button id="m-write" class="main">Write to drone</button><button id="m-undo">Undo changes</button><button id="m-boot" hidden>Restart the drone</button><p id="m-msg" role="status" aria-live="polite"></p></div></div></div>
   <div class="page" id="p-msgs" hidden>
     <section><h2>Messages from the drone <button id="b-logs" hidden>Open flight logs</button></h2><ul id="log"></ul></section>
     <section><h2>MAVLink traffic</h2><p id="stats" class="dim"></p><div id="insp"></div></section></div>
@@ -102,5 +115,5 @@
   <div class="row"><button class="main" id="l-go">Connect</button><button type="button" id="l-stop">Disconnect</button><button type="button" id="l-x">Close</button></div></form></dialog>
 <dialog id="dlg-ask"><h2 id="k-t"></h2><p id="k-p"></p><div class="f" id="k-f"><label for="k-n" id="k-l"></label><input id="k-n" type="number"></div><div class="row"><button id="k-y"></button><button id="k-x">Cancel</button></div></dialog>
 
-<script src="vendor/leaflet.js"></script><script src="mavlink.js"></script><script src="native.js"></script><script src="sim.js"></script><script src="calibrate.js"></script><script src="app.js"></script>
+<script src="vendor/leaflet.js"></script><script src="mavlink.js"></script><script src="native.js"></script><script src="sim.js"></script><script src="mixers.js"></script><script src="calibrate.js"></script><script src="app.js"></script>
 </body></html>
