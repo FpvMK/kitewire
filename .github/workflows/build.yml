@@ -77,7 +77,7 @@ jobs:
         with: {distribution: temurin, java-version: 17}
       - uses: gradle/actions/setup-gradle@v4
         with: {gradle-version: '8.9'}
-      - run: cd android && gradle --no-daemon assembleDebug assembleRelease && cp app/build/outputs/apk/release/app-release.apk ../Kitewire-1.2.0-android.apk
+      - run: cd android && gradle --no-daemon assembleDebug assembleRelease && cp app/build/outputs/apk/release/app-release.apk ../Kitewire-1.3.0-android.apk
       - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with: {api-level: 34, target: google_apis, arch: x86_64, profile: pixel_6, disable-animations: true, script: adb install android/app/build/outputs/apk/debug/app-debug.apk && timeout 540 node test/android.js}
