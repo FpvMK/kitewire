@@ -14,7 +14,7 @@ Ground control for ArduPilot and PX4 drones, inspired by Mission Planner. For Wi
 - Satellite and street maps, with viewed areas kept on the device for use without internet
 - Artificial horizon, live readings, voice callouts, and flight actions with confirmations
 - Mission planning that opens and saves Mission Planner waypoint files
-- Calibration of the accelerometer, level, gyro and compass, a motor test, and ESC calibration for ArduCopter with PWM or OneShot ESCs (for PX4 it is in the code here and comes with the next version after 1.2.0)
+- Calibration of the accelerometer, level, gyro and compass, a motor test, and ESC calibration for ArduCopter and PX4 with PWM or OneShot ESCs
 - Parameter editing, drone messages and a MAVLink inspector
 - Flight logs in `.tlog` format (PC app)
 
