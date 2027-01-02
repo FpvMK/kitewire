@@ -8,6 +8,8 @@ Ground control for ArduPilot and PX4 drones, inspired by Mission Planner. For Wi
 
 ![The Calibrate tab, showing how to hold the drone for each accelerometer position](site/calibrate.png)
 
+![The Mixers tab, showing the flight mode switch and what the other channels do](site/mixers.png)
+
 ## What it does
 
 - Connects over a COM port or USB radio, UDP (listen or to a host) and TCP
