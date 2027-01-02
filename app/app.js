@@ -22,6 +22,7 @@ const RESULT = ['accepted','refused for now','denied','not supported','failed','
 // ---------- state ----------
 let link = null, linkCfg = null, parser = null, open = false, linkId = 0, linkWhy = '';
 let V = fresh(), seen = new Map(), stat = new Map(), rxN = 0, lost = 0, seqs = {}, tab = 'fly', track = [];
+let cal = null, longText = null; // the Calibrate tab; the parts of a long drone message
 let plan = load('plan', []), undo = [], sel = -1, params = new Map(), pcount = 0, sentWarn = false;
 function fresh() { return {sys: 0, comp: 1, hb: 0, kind: 'other', type: 0, mode: null, armed: false, armedAt: 0, roll: 0, pitch: 0, yaw: 0, sr: 0, sp: 0, sy: 0}; }
 const live = () => V.hb && Date.now() - V.hb < 5000;
@@ -48,7 +49,7 @@ function ask({title, text, yes, danger, num}) {
 
 // ---------- link ----------
 const send = (n, v = {}) => { if (link && open) link.write(MAV.encode(n, {target_system: V.sys, target_component: V.comp, ...v}, {v2: parser?.v2 ?? true})); };
-function resetVehicle() { V = fresh(); track = []; params.clear(); pcount = 0; $('ptab').innerHTML = ''; $('q-save').disabled = true; $('q-info').textContent = 'Load the list to view and change settings stored on the drone.'; sentWarn = false; waiters.splice(0).forEach(w => w.no(new Error('Link closed'))); drawTrack(); }
+function resetVehicle() { V = fresh(); track = []; params.clear(); pcount = 0; $('ptab').innerHTML = ''; $('q-save').disabled = true; $('q-info').textContent = 'Load the list to view and change settings stored on the drone.'; sentWarn = false; longText = null; cal?.reset(); waiters.splice(0).forEach(w => w.no(new Error('Link closed'))); drawTrack(); }
 function disconnect(why) {
   linkId++; link?.close(); link = null; open = false; linkCfg = null; seen.clear(); linkWhy = why || ''; resetVehicle(); $('veh').hidden = true; paint();
   if (why) say(why, true);
@@ -79,10 +80,10 @@ setInterval(() => { if (live() && (!V.attAt || Date.now() - V.attAt > 4000)) ask
 // ---------- waiting for replies ----------
 const waiters = [];
 function reply(test, ms) { return new Promise((ok, no) => { const w = {test, ok: v => { clearTimeout(t); drop(); ok(v); }, no: e => { clearTimeout(t); no(e); }}, drop = () => { const i = waiters.indexOf(w); if (i >= 0) waiters.splice(i, 1); }, t = setTimeout(() => { drop(); no(new Error('No answer from the drone')); }, ms); waiters.push(w); }); }
-async function command(command, p = {}, tries = 3, int = false) {
+async function command(command, p = {}, tries = 3, int = false, ms = 2000) {
   if (!live()) throw new Error('No drone connected');
   for (let i = 0; ; i++) {
-    const r = reply((n, v) => n === 'COMMAND_ACK' && v.command === command && v.result !== 5, 2000);
+    const r = reply((n, v) => n === 'COMMAND_ACK' && v.command === command && v.result !== 5, ms);
     send(int ? 'COMMAND_INT' : 'COMMAND_LONG', {...p, command, confirmation: i});
     let a; try { a = await r; } catch (e) { if (i + 1 >= tries || !live()) throw e; continue; }
     if (a.result) throw new Error('The drone ' + (RESULT[a.result] === 'not supported' ? 'does not support this' : 'answered: ' + (RESULT[a.result] || a.result)));
@@ -106,7 +107,7 @@ const N = {
   SYS_STATUS(v) { V.volt = v.voltage_battery === 65535 ? null : v.voltage_battery / 1000; V.amp = v.current_battery < 0 ? null : v.current_battery / 100; V.pct = v.battery_remaining < 0 ? null : v.battery_remaining; if (V.pct != null && V.pct <= 20 && !V.lowSaid) { V.lowSaid = 1; say(`Battery at ${V.pct}%`, true); speak(`Battery ${V.pct} percent`); } if (V.pct > 25) V.lowSaid = 0; },
   NAV_CONTROLLER_OUTPUT(v) { V.wpd = v.wp_dist; }, MISSION_CURRENT(v) { if (V.wp !== v.seq) { if (V.wp != null && V.mode === K().auto) speak('Waypoint ' + (v.seq + (V.kind === 'px4' ? 1 : 0))); V.wp = v.seq; drawPlan(); } }, EXTENDED_SYS_STATE(v) { V.landed = v.landed_state; },
   HOME_POSITION(v) { const h = {lat: v.latitude / 1e7, lon: v.longitude / 1e7, alt: v.altitude / 1000}; if (!V.home || dist(h, V.home) > .5) { V.home = h; drawPlan(); drawGrid(); } },
-  STATUSTEXT(v) { v.severity <= 4 ? say(v.text, true) : log(v.text); if (v.severity === 5 || v.severity === 6) toast(v.text); },
+  STATUSTEXT(v) { if (/^\[cal\]/.test(v.text)) return log(v.text, v.severity <= 3); v.severity <= 4 ? say(v.text, true) : log(v.text); if (v.severity === 5 || v.severity === 6) toast(v.text); },
   RADIO_STATUS(v) { V.rssi = v.rssi; },
   PARAM_VALUE(v) { const o = params.get(v.param_id), val = MAV.paramFromWire(v.param_value, v.param_type, V.kind === 'px4'); params.set(v.param_id, {val, type: v.param_type, i: v.param_index < 65535 ? v.param_index : o?.i}); if (v.param_count) pcount = v.param_count; pAt = Date.now(); },
 };
@@ -131,7 +132,14 @@ function onMsg(n, v, m) {
   const s = stat.get(n) || {c: 0, r: 0, last: 0}; s.c++; if (v) s.v = v; stat.set(n, s);
   if (m.sys !== V.sys || !v) return;
   if (m.comp !== V.comp && n !== 'STATUSTEXT') return;
-  N[n]?.(v);
+  if (n === 'STATUSTEXT') { v.text = v.text.replace(/\t$/, ''); if (v.id) { // texts over 50 letters arrive in parts
+    if (longText && (longText.id !== v.id || longText.comp !== m.comp)) endText(); if (!longText) { longText = {...v, text: '', comp: m.comp}; setTimeout(t => { if (longText === t) endText(); }, 700, longText); }
+    longText.text += v.text; if (v.text.length < 50) endText(); return; } }
+  heard(n, v);
+}
+function endText() { const t = longText; longText = null; if (t) heard('STATUSTEXT', t); }
+function heard(n, v) {
+  N[n]?.(v); cal?.on(n, v);
   for (const w of [...waiters]) if (w.test(n, v)) w.ok(v);
 }
 function pick(sys) { resetVehicle(); V.sys = sys; V.comp = seen.get(sys)?.comp ?? 1; }
@@ -319,6 +327,8 @@ $('q-load').onclick = async () => {
   }
   $('q-load').disabled = false; if (id !== linkId) return; $('q-save').disabled = !params.size; $('q-info').textContent = params.size < pcount || !params.size ? `Loaded ${params.size} of ${pcount || 'unknown'}. The link dropped some; load again.` : `${params.size} parameters. Changes are stored on the drone when you press Write.`; listPar(); listPlan();
 };
+async function getParam(k) { for (let t = 0; ; t++) { const r = reply((n, m) => n === 'PARAM_VALUE' && m.param_id === k, 1500); send('PARAM_REQUEST_READ', {param_index: -1, param_id: k}); try { await r; return params.get(k).val; } catch (e) { if (t || !live()) throw e; } } }
+async function setParam(k, v, type = params.get(k)?.type ?? 9) { for (let t = 0; ; t++) { const r = reply((n, m) => n === 'PARAM_VALUE' && m.param_id === k, 1500); send('PARAM_SET', {param_id: k, param_value: MAV.paramToWire(v, type, V.kind === 'px4'), param_type: type}); try { await r; return params.get(k).val; } catch (e) { if (t === 2) throw e; } } }
 const num = v => String(+(+v).toPrecision(7));
 function listPar() { const q = $('q-find').value.trim().toUpperCase(), all = [...params].filter(([k]) => k.toUpperCase().includes(q)).sort((a, b) => a[0] < b[0] ? -1 : 1);
   $('ptab').innerHTML = all.slice(0, 250).map(([k, p]) => `<tr data-k="${esc(k)}"><td class="num small">${esc(k)}</td><td><input class="num" inputmode="decimal" aria-label="${esc(k)}" value="${num(p.val)}"></td><td><button hidden>Write</button></td></tr>`).join('') + (all.length > 250 ? `<tr><td colspan="3" class="dim">${all.length - 250} more. Search to narrow the list.</td></tr>` : params.size && !all.length ? '<tr><td colspan="3" class="dim">No parameter matches.</td></tr>' : ''); }
@@ -327,8 +337,7 @@ $('ptab').oninput = e => { const tr = e.target.closest('tr'), d = e.target.value
 $('ptab').onkeydown = e => { if (e.key === 'Enter' && e.target.matches('input.dirty')) e.target.closest('tr').querySelector('button').click(); };
 $('ptab').onclick = async e => {
   if (!e.target.matches('button')) return; const tr = e.target.closest('tr'), k = tr.dataset.k, i = tr.querySelector('input'), v = +i.value, p = params.get(k); if (i.value.trim() === '' || !Number.isFinite(v)) return toast('Enter a number', true);
-  e.target.disabled = true; try { let ok; for (let t = 0; t < 3 && !ok; t++) { const r = reply((n, m) => n === 'PARAM_VALUE' && m.param_id === k, 1500); send('PARAM_SET', {param_id: k, param_value: MAV.paramToWire(v, p.type, V.kind === 'px4'), param_type: p.type}); ok = await r.catch(x => { if (t === 2) throw x; }); }
-    const now = params.get(k).val; i.value = num(now); i.classList.remove('dirty'); e.target.hidden = true; Math.abs(now - v) > Math.abs(v) * 1e-5 + 1e-6 ? say(`${k}: the drone kept ${num(now)}`, true) : say(`${k} set to ${num(now)}`); } catch (x) { say(`${k}: ${x.message}`, true); } e.target.disabled = false;
+  e.target.disabled = true; try { const now = await setParam(k, v, p.type); i.value = num(now); i.classList.remove('dirty'); e.target.hidden = true; Math.abs(now - v) > Math.abs(v) * 1e-5 + 1e-6 ? say(`${k}: the drone kept ${num(now)}`, true) : say(`${k} set to ${num(now)}`); } catch (x) { say(`${k}: ${x.message}`, true); } e.target.disabled = false;
 };
 $('q-save').onclick = () => saveFile('drone.param', [...params].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([k, p]) => `${k},${num(p.val)}`).join('\n') + '\n');
 
@@ -378,7 +387,7 @@ $('h-web').hidden = !!NATIVE; $('b-logs').hidden = !NATIVE?.logs; $('b-logs').on
 if (NATIVE?.kind === 'android') { $('m-serial-t').textContent = 'USB cable'; $('l-port').placeholder = 'Plug in, then Find'; $('l-port').readOnly = true; }
 // Android back button: close what is open, else go to the start screen. False lets the system take over.
 window.kwBack = () => { const d = document.querySelector('dialog[open]'); if (d) { d.close(); return true; } if (tab !== 'fly') { show('fly'); return true; } if (!atHome()) { goHome(); return true; } return false; };
-addEventListener('keydown', e => { if (e.target.closest?.('input,select') || document.querySelector('dialog[open]') || atHome() || e.ctrlKey || e.altKey || e.metaKey) return; const t = {1: 'fly', 2: 'plan', 3: 'params', 4: 'msgs'}[e.key]; if (t) show(t); else if (e.key === 'f') $('follow').click(); });
+addEventListener('keydown', e => { if (e.target.closest?.('input,select') || document.querySelector('dialog[open]') || atHome() || e.ctrlKey || e.altKey || e.metaKey) return; const t = {1: 'fly', 2: 'plan', 3: 'params', 4: 'cal', 5: 'msgs'}[e.key]; if (t) show(t); else if (e.key === 'f') $('follow').click(); });
 
 // ---------- painting ----------
 const FIX = ['No GPS', 'No fix', '2D', '3D', 'DGPS', 'RTK float', 'RTK fixed'];
@@ -394,7 +403,7 @@ function paint() {
   $('a-arm').textContent = V.armed ? 'Disarm' : 'Arm'; const off = (id, v) => $(id).disabled = !ok || v; off('a-arm'); off('a-kill'); off('a-takeoff', airborne() || !['copter', 'px4'].includes(V.kind)); off('a-hold', K().hold == null); off('a-rtl', K().rtl == null); off('a-land', K().land == null); off('a-start', K().auto == null); off('a-mode', V.kind === 'other'); off('mode', V.kind === 'other');
   $('p-write').disabled = $('p-read').disabled = !ok || busy; if (!$('q-load').disabled || !ok) $('q-load').disabled = false;
   $('maphint').hidden = !(tab === 'plan' || !linkCfg); $('maphint').textContent = tab === 'plan' ? 'Click to add a waypoint' : linkWhy || 'Not connected. Press Connect to start.';
-  drawCraft(); if (tab !== 'params' && tab !== 'msgs') { drawTrack(); if (following && V.lat != null && ok && tab === 'fly') { const c = map.latLngToContainerPoint([V.lat, V.lon]), b = map.getSize(), dx = c.x - b.x / 2, dy = c.y - b.y / 2; if (Math.abs(dx) > b.x * .2 || Math.abs(dy) > b.y * .2) map.panBy([dx, dy], {animate: false}); } }
+  cal?.paint(); drawCraft(); if (tab === 'fly' || tab === 'plan') { drawTrack(); if (following && V.lat != null && ok && tab === 'fly') { const c = map.latLngToContainerPoint([V.lat, V.lon]), b = map.getSize(), dx = c.x - b.x / 2, dy = c.y - b.y / 2; if (Math.abs(dx) > b.x * .2 || Math.abs(dy) > b.y * .2) map.panBy([dx, dy], {animate: false}); } }
 }
 setInterval(paint, 200);
 setInterval(() => { for (const s of stat.values()) { s.r = s.c - s.last; s.last = s.c; }
@@ -430,9 +439,10 @@ function hud() {
 let sub = 'acts';
 function showSub(t) { sub = t; for (const x of ['quick', 'acts', 'status']) { $('u-' + x).hidden = x !== t; $('s-' + x).setAttribute('aria-selected', x === t); } paint(); }
 document.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { save('sub', b.dataset.sub); showSub(b.dataset.sub); });
-function show(t) { tab = t; for (const x of ['fly', 'plan', 'params', 'msgs']) { $('p-' + x).hidden = x !== t; $('t-' + x).setAttribute('aria-selected', x === t); } $('p-wps').hidden = t !== 'plan'; const m = t === 'fly' || t === 'plan'; $('mapwrap').hidden = !m; $('main').dataset.view = t; map.closePopup(); if (m) { map.invalidateSize(false); drawPlan(); drawGrid(); } if (t === 'plan') listPlan(); paint(); }
+function show(t) { tab = t; for (const x of ['fly', 'plan', 'params', 'cal', 'msgs']) { $('p-' + x).hidden = x !== t; $('t-' + x).setAttribute('aria-selected', x === t); } $('p-wps').hidden = t !== 'plan'; const m = t === 'fly' || t === 'plan'; $('mapwrap').hidden = !m; $('main').dataset.view = t; map.closePopup(); if (m) { map.invalidateSize(false); drawPlan(); drawGrid(); } if (t === 'plan') listPlan(); cal.show(t === 'cal'); paint(); }
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => show(b.dataset.tab));
 
+cal = Calibrate({vehicle: () => V, live, send, command, ask, getParam, setParam, log, speak});
 if (!NATIVE && !load('plan', null)) plan = SAMPLE();
 setLayer(SRC[layer] || layer === 'grid' ? layer : 'sat'); show('fly'); showSub(['quick', 'status'].includes(load('sub', '')) ? load('sub', '') : 'acts'); goHome(); hud();
 $('dlg-link').addEventListener('close', () => $('l-err').textContent = '');

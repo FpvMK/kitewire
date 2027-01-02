@@ -10,6 +10,7 @@ const DEFS = {
   22:['PARAM_VALUE',220,'f param_value,H param_count,H param_index,c16 param_id,B param_type'],
   23:['PARAM_SET',168,'f param_value,B target_system,B target_component,c16 param_id,B param_type'],
   24:['GPS_RAW_INT',24,'Q time_usec,i lat,i lon,i alt,H eph,H epv,H vel,H cog,B fix_type,B satellites_visible'],
+  27:['RAW_IMU',144,'Q time_usec,h xacc,h yacc,h zacc,h xgyro,h ygyro,h zgyro,h xmag,h ymag,h zmag'],
   30:['ATTITUDE',39,'I time_boot_ms,f roll,f pitch,f yaw,f rollspeed,f pitchspeed,f yawspeed'],
   33:['GLOBAL_POSITION_INT',104,'I time_boot_ms,i lat,i lon,i alt,i relative_alt,h vx,h vy,h vz,H hdg'],
   39:['MISSION_ITEM',254,'f param1,f param2,f param3,f param4,f x,f y,f z,H seq,H command,B target_system,B target_component,B frame,B current,B autocontinue|B mission_type'],
@@ -30,12 +31,15 @@ const DEFS = {
   75:['COMMAND_INT',158,'f param1,f param2,f param3,f param4,i x,i y,f z,H command,B target_system,B target_component,B frame,B current,B autocontinue'],
   76:['COMMAND_LONG',152,'f param1,f param2,f param3,f param4,f param5,f param6,f param7,H command,B target_system,B target_component,B confirmation'],
   77:['COMMAND_ACK',143,'H command,B result'],
+  105:['HIGHRES_IMU',93,'Q time_usec,f xacc,f yacc,f zacc,f xgyro,f ygyro,f zgyro,f xmag,f ymag,f zmag,f abs_pressure,f diff_pressure,f pressure_alt,f temperature,H fields_updated'],
   109:['RADIO_STATUS',185,'H rxerrors,H fixed,B rssi,B remrssi,B txbuf,B noise,B remnoise'],
+  191:['MAG_CAL_PROGRESS',92,'f direction_x,f direction_y,f direction_z,B compass_id,B cal_mask,B cal_status,B attempt,B completion_pct,B10 completion_mask'],
+  192:['MAG_CAL_REPORT',36,'f fitness,f ofs_x,f ofs_y,f ofs_z,f diag_x,f diag_y,f diag_z,f offdiag_x,f offdiag_y,f offdiag_z,B compass_id,B cal_mask,B cal_status,B autosaved'],
   193:['EKF_STATUS_REPORT',71,'f velocity_variance,f pos_horiz_variance,f pos_vert_variance,f compass_variance,f terrain_alt_variance,H flags'],
   241:['VIBRATION',90,'Q time_usec,f vibration_x,f vibration_y,f vibration_z,I clipping_0,I clipping_1,I clipping_2'],
   242:['HOME_POSITION',104,'i latitude,i longitude,i altitude,f x,f y,f z,f4 q,f approach_x,f approach_y,f approach_z'],
   245:['EXTENDED_SYS_STATE',130,'B vtol_state,B landed_state'],
-  253:['STATUSTEXT',83,'B severity,c50 text'],
+  253:['STATUSTEXT',83,'B severity,c50 text|H id,B chunk_seq'],
 };
 const SIZE = {b:1,B:1,h:2,H:2,i:4,I:4,f:4,Q:8,c:1};
 const BY_ID = {}, BY_NAME = {};
