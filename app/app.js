@@ -318,15 +318,19 @@ $('a-mode').onclick = () => { const m = +$('mode').value; act('Set mode ' + (K()
 $('a-kill').onclick = async () => { if (await ask({title: 'Stop the motors now?', text: airborne() ? 'The drone is flying. The motors stop at once and it will fall.' : 'The motors stop at once.', yes: 'Stop motors', danger: true})) act('Emergency motor stop', () => command(400, {param1: 0, param2: 21196}, 5)); };
 
 // ---------- parameters ----------
-$('q-load').onclick = async () => {
-  if (!live()) return say('Connect to a drone first', true); const id = linkId, sys = V.sys; $('q-load').disabled = true; params.clear(); pcount = 0; pAt = Date.now(); send('PARAM_REQUEST_LIST'); let quiet = 0;
+$('q-load').onclick = () => live() ? loadParams() : say('Connect to a drone first', true);
+const indexes = () => new Set([...params.values()].map(p => p.i).filter(i => i != null)), haveAll = () => pcount > 0 && indexes().size >= pcount;
+async function loadParams() { // true once every setting has arrived
+  if ($('q-load').disabled) { while ($('q-load').disabled) await wait(200); return haveAll(); }
+  const id = linkId, sys = V.sys; $('q-load').disabled = true; params.clear(); pcount = 0; pAt = Date.now(); send('PARAM_REQUEST_LIST'); let quiet = 0;
   while (id === linkId && sys === V.sys && live()) {
-    await wait(300); $('q-info').textContent = `Loading ${params.size} of ${pcount || '…'}`; const have = new Set([...params.values()].map(p => p.i));
+    await wait(300); $('q-info').textContent = `Loading ${params.size} of ${pcount || '…'}`; const have = indexes();
     if (pcount && have.size >= pcount) break;
     if (Date.now() - pAt > 1500) { if (++quiet > 25) break; pAt = Date.now() - 1000; if (!pcount) send('PARAM_REQUEST_LIST'); else for (let i = 0, k = 0; i < pcount && k < 12; i++) if (!have.has(i)) { send('PARAM_REQUEST_READ', {param_index: i}); k++; } } else quiet = 0;
   }
-  $('q-load').disabled = false; if (id !== linkId) return; $('q-save').disabled = !params.size; $('q-info').textContent = params.size < pcount || !params.size ? `Loaded ${params.size} of ${pcount || 'unknown'}. The link dropped some; load again.` : `${params.size} parameters. Changes are stored on the drone when you press Write.`; listPar(); listPlan();
-};
+  $('q-load').disabled = false; if (id !== linkId || sys !== V.sys) return false; $('q-save').disabled = !params.size; $('q-info').textContent = params.size < pcount || !params.size ? `Loaded ${params.size} of ${pcount || 'unknown'}. The link dropped some; load again.` : `${params.size} parameters. Changes are stored on the drone when you press Write.`; listPar(); listPlan(); return haveAll();
+}
+const allParams = async () => haveAll() || await loadParams() ? params : null;
 async function getParam(k) { for (let t = 0; ; t++) { const r = reply((n, m) => n === 'PARAM_VALUE' && m.param_id === k, 1500); send('PARAM_REQUEST_READ', {param_index: -1, param_id: k}); try { await r; return params.get(k).val; } catch (e) { if (t || !live()) throw e; } } }
 async function setParam(k, v, type = params.get(k)?.type ?? 9) { for (let t = 0; ; t++) { const r = reply((n, m) => n === 'PARAM_VALUE' && m.param_id === k, 1500); send('PARAM_SET', {param_id: k, param_value: MAV.paramToWire(v, type, V.kind === 'px4'), param_type: type}); try { await r; return params.get(k).val; } catch (e) { if (t === 2) throw e; } } }
 const num = v => String(+(+v).toPrecision(7));
@@ -442,7 +446,7 @@ document.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { save('s
 function show(t) { tab = t; for (const x of ['fly', 'plan', 'params', 'cal', 'msgs']) { $('p-' + x).hidden = x !== t; $('t-' + x).setAttribute('aria-selected', x === t); } $('p-wps').hidden = t !== 'plan'; const m = t === 'fly' || t === 'plan'; $('mapwrap').hidden = !m; $('main').dataset.view = t; map.closePopup(); if (m) { map.invalidateSize(false); drawPlan(); drawGrid(); } if (t === 'plan') listPlan(); cal.show(t === 'cal'); paint(); }
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => show(b.dataset.tab));
 
-cal = Calibrate({vehicle: () => V, live, send, command, ask, getParam, setParam, log, speak});
+cal = Calibrate({vehicle: () => V, live, send, command, ask, getParam, setParam, allParams, log, speak});
 if (!NATIVE && !load('plan', null)) plan = SAMPLE();
 setLayer(SRC[layer] || layer === 'grid' ? layer : 'sat'); show('fly'); showSub(['quick', 'status'].includes(load('sub', '')) ? load('sub', '') : 'acts'); goHome(); hud();
 $('dlg-link').addEventListener('close', () => $('l-err').textContent = '');

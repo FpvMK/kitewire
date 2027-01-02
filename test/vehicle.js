@@ -5,12 +5,13 @@ const dgram = require('dgram'), net = require('net');
 const HOME = [{seq: 0, frame: 0, command: 16, param1: 0, param2: 0, param3: 0, param4: 0, x: -353632620, y: 1491652370, z: 584}];
 // Sends the messages PX4's commander sends (calibration_routines.cpp, accelerometer_calibration.cpp, mag_calibration.cpp). Not PX4 itself.
 class Px4 extends Sim {
-  constructor(...a) { super(...a); this.seen = []; for (const [k, v] of Object.entries({CAL_ACC0_ID: 0, CAL_GYRO0_ID: 1310988, CAL_MAG0_ID: 396809, CA_ROTOR_COUNT: 4, CA_ROTOR0_PX: .15, CA_ROTOR0_PY: .15, CA_ROTOR0_KM: .05, CA_ROTOR1_PX: -.15, CA_ROTOR1_PY: -.15, CA_ROTOR1_KM: .05, CA_ROTOR2_PX: .15, CA_ROTOR2_PY: -.15, CA_ROTOR2_KM: -.05, CA_ROTOR3_PX: -.15, CA_ROTOR3_PY: .15, CA_ROTOR3_KM: -.05})) this.par.set(k, v); }
+  constructor(...a) { super(...a); this.seen = []; for (const [k, v] of Object.entries({CAL_ACC0_ID: 0, CAL_GYRO0_ID: 1310988, CAL_MAG0_ID: 396809, CA_ROTOR_COUNT: 4, CA_ROTOR0_PX: .15, CA_ROTOR0_PY: .15, CA_ROTOR0_KM: .05, CA_ROTOR1_PX: -.15, CA_ROTOR1_PY: -.15, CA_ROTOR1_KM: .05, CA_ROTOR2_PX: .15, CA_ROTOR2_PY: -.15, CA_ROTOR2_KM: -.05, CA_ROTOR3_PX: -.15, CA_ROTOR3_PY: .15, CA_ROTOR3_KM: -.05, PWM_MAIN_FUNC1: 101, PWM_MAIN_FUNC2: 102, PWM_MAIN_FUNC3: 103, PWM_MAIN_FUNC4: 104, PWM_MAIN_TIM0: 400, PWM_MAIN_TIM1: -1, UAVCAN_ENABLE: 0, UAVCAN_EC_FUNC1: 101})) this.par.set(k, v); }
   tx(n, v) { super.tx(n, n === 'HEARTBEAT' ? {...v, autopilot: 12, custom_mode: 4 << 16 | 3 << 24} : v); }
   handle(n, v) {
     const c = v.command, ack = r => this.tx('COMMAND_ACK', {command: c, result: r});
     if (n !== 'COMMAND_LONG' || (c !== 241 && c !== 310)) return super.handle(n, v);
     if (c === 310) { this.seen.push([v.param5, v.param1, v.param2]); return ack(this.safety ? 2 : 0); }
+    if (v.param7 === 1) { if (this.battery) { this.text('[cal] calibration failed: Disconnect battery', 2); return ack(2); } ack(0); this.escs = (this.escs || 0) + 1; this.text('[cal] calibration started: 2 esc'); this.text('[cal] Connect battery now'); setTimeout(() => this.text('[cal] Battery connected'), 1500); setTimeout(() => this.text('[cal] calibration done: esc'), 3500); return; }
     if (!v.param1 && !v.param2 && !v.param5) { this.stop = true; return ack(0); }
     if (this.busy) return ack(1); ack(0); this.stop = false; this.run(v.param1 ? 'gyro' : v.param2 ? 'mag' : v.param5 === 2 ? 'level' : 'accel');
   }

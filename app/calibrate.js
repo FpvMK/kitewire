@@ -51,11 +51,12 @@ const INFO = {
   accel: {t: 'Accelerometer', btn: 'Start', p: () => 'Teaches the drone which way is down. You hold it still in six positions, which takes about two minutes. Do this first on a new drone.'},
   level: {t: 'Level', btn: 'Set level', p: () => 'Stores the drone’s current tilt as level flight. Put it on a flat, level surface the way it should hover. Do this after the accelerometer.'},
   gyro: {t: 'Gyro', btn: 'Start', p: px => 'Removes drift from the rotation sensors. Put the drone down and don’t touch it until this finishes.' + (px ? '' : ' ArduPilot also does this each time it starts.')},
-  mag: {t: 'Compass', btn: 'Start', p: () => 'Go outside, away from cars, metal, magnets and power lines. Keep phones and keys away from the drone. Pick the drone up when you press Start.'}};
+  mag: {t: 'Compass', btn: 'Start', p: () => 'Go outside, away from cars, metal, magnets and power lines. Keep phones and keys away from the drone. Pick the drone up when you press Start.'},
+  esc: {t: 'ESC'}};
 const MAGFAIL = {5: 'failed', 6: 'failed: it seems to be mounted facing another way than the settings say', 7: 'failed: the magnetic field here is too strong or too weak', 8: 'failed: too much magnetism near the sensor', 9: 'failed: the readings are distorted', 10: 'failed: the readings don’t agree with each other'};
 const PWM = {0: 'PWM', 1: 'OneShot', 2: 'OneShot125'}, PWMNAME = {3: 'brushed motors', 4: 'DShot150', 5: 'DShot300', 6: 'DShot600', 7: 'DShot1200', 8: 'PWM with the output’s own range', 9: 'PWM angle'};
 
-globalThis.Calibrate = ({vehicle, live, send, command, ask, getParam, setParam, log, speak}) => {
+globalThis.Calibrate = ({vehicle, live, send, command, ask, getParam, setParam, allParams, log, speak}) => {
   let page = 'accel', shown = false, job = null, state = {}, readFor = null, imu = null, motors = null, motorsFor = null, run = null, motorTurn = 0, motorEnd = 0, esc = null, escBusy = false;
   const V = vehicle, px4 = () => V().kind === 'px4', multi = () => px4() || V().kind === 'copter', known = () => V().kind !== 'other';
   // ArduPilot reports itself armed while it tests a motor, so that one is not a reason to stop.
@@ -73,9 +74,11 @@ globalThis.Calibrate = ({vehicle, live, send, command, ask, getParam, setParam, 
   async function begin(kind) {
     if (active() || !ready() || V().armed) return;
     const j = job = {kind, state: 'start', at: Date.now(), sides: {}, comps: new Map(), said: [], pct: null, note: ''}, p = px4(), go = (c, v, ms) => command(c, v, 1, false, ms); paint();
+    if (kind === 'esc') setTimeout(() => finish(j, 'fail', 'The drone stopped answering. Unplug the battery'), 30000);
     try {
       if (kind === 'mag' && !p) await go(CMD.magStart, {param3: 1}, 5000); // all compasses, save when done
-      else await go(CMD.cal, {gyro: {param1: 1}, mag: {param2: 1}, accel: {param5: 1}, level: {param5: 2}}[kind], p ? 5000 : 35000); // ArduPilot measures the gyro before it answers
+      else for (let n = 0; ; n++) try { await go(CMD.cal, {gyro: {param1: 1}, mag: {param2: 1}, accel: {param5: 1}, level: {param5: 2}, esc: {param7: 1}}[kind], p ? 5000 : 35000); break; } // ArduPilot measures the gyro before it answers
+        catch (e) { if (!p || kind === 'esc' || n > 2 || !/refused for now/.test(e.message) || job !== j) throw e; await new Promise(r => setTimeout(r, 700)); } // PX4 is still tidying up after the calibration before
       if (job !== j || j.state !== 'start') return;
       j.state = 'run'; j.ack = Date.now(); if (!p && (kind === 'gyro' || kind === 'level')) finish(j, 'done');
     } catch (e) { finish(j, 'fail', e.message); }
@@ -89,7 +92,11 @@ globalThis.Calibrate = ({vehicle, live, send, command, ask, getParam, setParam, 
     const j = job; if (!active()) return;
     if (j.kind === 'accel' && !px4()) { finish(j, 'stopped', 'Nothing was saved. Restart the drone before you fly, because it still waits for the next position.'); return; }
     j.note = 'Stopping…'; paint();
-    try { await (j.kind === 'mag' && !px4() ? command(CMD.magCancel, {}) : command(CMD.cal, {}, 1, false, 10000)); finish(j, 'stopped', 'Nothing was saved.'); } catch (e) { if (job === j && active()) j.note = 'Could not stop it: ' + e.message; }
+    if (px4()) { // it only looks at the newest command between two readings, so ask until it says that it stopped
+      for (let n = 0; n < 8 && job === j && active() && live(); n++) { send('COMMAND_LONG', {command: CMD.cal}); await new Promise(r => setTimeout(r, 1200)); }
+      if (job === j && active()) { j.note = 'The drone did not stop. It gives up by itself when nothing moves.'; paint(); } return;
+    }
+    try { await command(CMD.magCancel, {}); finish(j, 'stopped', 'Nothing was saved.'); } catch (e) { if (job === j && active()) j.note = 'Could not stop it: ' + e.message; }
     paint();
   }
   async function reboot() {
@@ -103,6 +110,8 @@ globalThis.Calibrate = ({vehicle, live, send, command, ask, getParam, setParam, 
     else if (m = t.match(/^pending:(.*)/)) { const left = m[1].trim().split(/\s+/).map(s => PX4SIDE[s]); if (!j.need) j.need = left; for (const k of left) if (j.sides[k] === 'now') delete j.sides[k]; }
     else if (m = t.match(/^(\w+) orientation detected/)) { j.sides[PX4SIDE[m[1]]] = 'now'; j.note = ''; }
     else if (m = t.match(/^(\w+) side done/)) { if (j.sides[PX4SIDE[m[1]]] !== 'done') speak('Side done'); j.sides[PX4SIDE[m[1]]] = 'done'; j.note = ''; }
+    else if (/^Connect battery now/.test(t)) { j.note = 'Plug in the battery now. If a motor spins, unplug it.'; speak('Plug in the battery now'); }
+    else if (/^Battery connected/.test(t)) j.note = 'Calibrating. Keep clear of the motors and leave everything plugged in…'; // also said when PX4 stops waiting
     else if (/^calibration done/.test(t)) finish(j, 'done');
     else if (m = t.match(/^calibration failed:? ?(.*)/)) finish(j, 'fail', m[1] === j.kind ? '' : m[1]);
     else if (/^calibration cancelled/.test(t)) finish(j, 'stopped', 'Nothing was saved.');
@@ -174,7 +183,8 @@ globalThis.Calibrate = ({vehicle, live, send, command, ask, getParam, setParam, 
     try { await command(p ? CMD.actuator : CMD.motor, p ? {param1: NaN, param5: 1} : {param1: 1, param5: 1}, 3, false, 700); text('x-mmsg', 'Stopped.'); } catch (e) { text('x-mmsg', e.message + '. If a motor still turns, unplug the battery.'); } motorEnd = Date.now(); paint();
   }
   const spinning = () => Date.now() < motorEnd;
-  function lock() { if (spinning()) { halt(true); motorEnd = Date.now(); } $('x-props').checked = $('x-eprops').checked = false; text('x-mmsg', ''); text('x-msaid', ''); }
+  function lock() { if (spinning()) { halt(true); motorEnd = Date.now(); } untick(); text('x-mmsg', ''); text('x-msaid', ''); }
+  const untick = () => { for (const i of ['x-props', 'x-eprops', 'x-pprops', 'x-pbat']) $(i).checked = false; };
 
   // ---------- ESC range (ArduCopter with PWM only) ----------
   // At the next start the drone sends full throttle for five seconds. A digital ESC would spin up, so this stays off unless the drone says it uses PWM.
@@ -183,6 +193,24 @@ globalThis.Calibrate = ({vehicle, live, send, command, ask, getParam, setParam, 
     if (escBusy) return; if (n && !await ask({title: 'Prepare ESC calibration?', text: 'The next time the drone starts, it sends full throttle to every motor for five seconds. Any propeller still fitted can injure someone.', yes: 'Propellers are off, prepare', danger: true})) return;
     escBusy = true; const e = esc; text('x-emsg', ''); try { e.set = await setParam('ESC_CALIBRATION', n); if (e.set !== n) throw new Error('The drone did not accept the change'); log(n ? 'ESC calibration prepared for the next start' : 'ESC calibration called off'); } catch (x) { text('x-emsg', x.message + '.'); } escBusy = false; paint();
   }
+
+  // PX4 does this at once: full throttle signal, wait for the battery, then the lowest. A digital or CAN ESC would run at full speed,
+  // so it stays off unless the drone's whole list of settings shows every motor on a PWM or OneShot output.
+  async function readPx4Esc() {
+    if (!live() || !px4() || esc?.v === V()) return; const e = esc = {v: V()}; paint(); let all = null; try { all = await allParams(); } catch {} if (esc !== e) return;
+    e.why = all ? px4Outputs(all, e) : 'Kitewire could not read all the settings, so this is switched off.'; paint();
+  }
+  function px4Outputs(all, e) { // says why not, or nothing when it is safe to offer
+    const val = k => all.get(k)?.val, motor = v => v >= 101 && v <= 112, out = [...all].filter(([k, p]) => /_FUNC\d+$/.test(k) && !/^HIL_/.test(k) && motor(p.val) && !(/^UAVCAN_/.test(k) && val('UAVCAN_ENABLE') < 3)).map(([k, p]) => [k, p.val]);
+    const pwm = out.filter(([k]) => /^PWM_(MAIN|AUX)_FUNC/.test(k)), count = val('CA_ROTOR_COUNT') || 0;
+    if (!out.length) return 'No motor is assigned to an output yet.';
+    if (pwm.length < out.length) return 'Some motors are on CAN or another digital output. Those ESCs need no calibration, and this could spin them at full speed.';
+    for (let i = 0; i < count; i++) if (!pwm.some(o => o[1] === 101 + i)) return `Motor ${i + 1} is not assigned to an output yet.`;
+    const types = []; for (const g of new Set(pwm.map(([k]) => k.split('_FUNC')[0]))) { const t = [...all].filter(([k]) => k.startsWith(g + '_TIM')).map(([, p]) => p.val); if (!t.length || t.some(x => !x)) return 'The drone did not say which ESC signal it uses, so this is switched off.'; types.push(...t); }
+    if (types.some(t => t < -1)) return 'The drone uses DShot. Digital ESCs need no calibration.';
+    e.name = types.every(t => t === -1) ? 'OneShot' : types.includes(-1) ? 'PWM and OneShot' : 'PWM'; return '';
+  }
+  async function startPx4Esc() { if (esc?.why !== '' || !$('x-pprops').checked || !$('x-pbat').checked || active()) return; if (await ask({title: 'Start ESC calibration?', text: 'The drone sends full throttle to every motor at once. Any propeller still fitted can injure someone.', yes: 'Propellers are off, start', danger: true}) && $('x-pprops').checked && $('x-pbat').checked) { await begin('esc'); } }
 
   // ---------- screen ----------
   const fmt = (a, n, u) => a.map((v, i) => `${'XYZ'[i]} ${v.toFixed(n)}`).join('  ') + `  total ${Math.hypot(...a).toFixed(n)} ${u}`;
@@ -207,30 +235,34 @@ globalThis.Calibrate = ({vehicle, live, send, command, ask, getParam, setParam, 
     if (!shown) return; const s = page === 'motor' ? 'motor' : page === 'esc' ? 'esc' : 'sensor', V0 = V(); for (const x of ['sensor', 'motor', 'esc']) $('x-' + x).hidden = x !== s;
     document.querySelectorAll('[data-cal]').forEach(b => { const k = b.dataset.cal; b.setAttribute('aria-selected', k === page); const e = b.querySelector('small'); if (!e) return; const t = active() && job.kind === k ? 'In progress' : !live() ? '' : state[k] === 'ok' ? 'Calibrated' : state[k] === 'no' ? 'Not calibrated' : ''; if (e.textContent !== t) e.textContent = t; e.className = state[k] === 'no' && t !== 'In progress' ? 'warn' : ''; });
     text('x-why', !live() ? 'Connect to a drone first.' : !known() ? 'Kitewire can calibrate ArduPilot and PX4 only.' : V0.armed && !ours() ? 'The motors are armed. Land and disarm first.' : active() && job.kind !== page && s === 'sensor' ? `${INFO[job.kind].t} calibration is still in progress.` : ''); $('x-why').hidden = !$('x-why').textContent;
-    if (live()) { readState(); if (s === 'motor') readMotors(); if (s === 'esc') readEsc(); }
+    if (live()) { readState(); if (s === 'motor') readMotors(); if (s === 'esc') px4() ? readPx4Esc() : readEsc(); }
     if (s === 'sensor') paintSensor();
     if (s === 'motor') {
       const ok = unlocked() && !active(); text('x-mwhat', !live() || multi() ? motors || !live() ? '' : 'Reading the motor layout…' : 'The motor test is for multicopters.'); if (motors && motors[0].x != null) html('x-draw', diagram(motors, run));
       $('x-props').disabled = !ready() || !multi(); if (!ready() && $('x-props').checked) $('x-props').checked = false; document.querySelectorAll('#x-motors button,#x-seq').forEach(b => b.disabled = !ok || spinning()); $('x-halt').disabled = !live() || !multi() || !motors;
       document.querySelectorAll('#x-motors div').forEach((d, i) => d.classList.toggle('on', !!run && motors?.[i] === run));
     }
+    const pe = s === 'esc' && live() && px4(), j = job?.kind === 'esc' ? job : null, busy = j && active(); $('x-pdo').hidden = !(pe && esc?.why === '') || !!busy; $('x-pagain').hidden = !(pe && esc?.why) || !!busy;
+    $('x-pgo').disabled = !$('x-pprops').checked || !$('x-pbat').checked || !ready() || V0.armed || active();
+    text('x-pmsg', !j ? '' : j.state === 'done' ? 'Finished. If you plugged the battery in late or the ESCs did not beep, unplug it and start again.' : j.state === 'fail' ? 'It did not work. ' + (j.note ? j.note.replace(/\.?$/, '.') : '') : j.note || 'Starting…'); $('x-pmsg').className = busy ? 'big' : j?.state === 'fail' ? 'warn' : j ? 'good' : '';
     if (s === 'esc') {
-      const e = esc?.v === V0 && live() ? esc : null, can = e && e.type in PWM && e.set != null;
-      text('x-etext', !live() ? '' : px4() ? 'For PX4, use the Power page in QGroundControl. Kitewire does not calibrate ESCs on PX4.' : V0.kind !== 'copter' ? 'ESC calibration here is for ArduCopter only.' : !e || (e.type == null && !e.fail) ? 'Asking the drone which ESC signal it uses…' : e.fail ? 'The drone did not say which ESC signal it uses, so this is switched off.' : can ? `The drone uses ${PWM[e.type]}. Calibrating teaches all ESCs the same lowest and highest throttle.` : `The drone uses ${PWMNAME[e.type] || 'signal type ' + e.type}. ${[4, 5, 6, 7].includes(e.type) ? 'Digital ESCs need no calibration.' : 'This calibration is not for that type.'}`);
+      const e = esc?.v === V0 && live() && !px4() ? esc : null, can = e && e.type in PWM && e.set != null;
+      text('x-etext', !live() ? '' : px4() ? esc?.why == null ? 'Reading the drone’s settings to see which ESC signal it uses…' : esc.why || `The drone uses ${esc.name}. Calibrating teaches all ESCs the same lowest and highest throttle.` : V0.kind !== 'copter' ? 'ESC calibration here is for ArduCopter only.' : !e || (e.type == null && !e.fail) ? 'Asking the drone which ESC signal it uses…' : e.fail ? 'The drone did not say which ESC signal it uses, so this is switched off.' : can ? `The drone uses ${PWM[e.type]}. Calibrating teaches all ESCs the same lowest and highest throttle.` : `The drone uses ${PWMNAME[e.type] || 'signal type ' + e.type}. ${[4, 5, 6, 7].includes(e.type) ? 'Digital ESCs need no calibration.' : 'This calibration is not for that type.'}`);
       $('x-edo').hidden = !can || e.set > 0; $('x-eset').hidden = !can || !e.set; $('x-ego').disabled = !$('x-eprops').checked || !ready() || V0.armed || escBusy; $('x-eundo').disabled = !live() || escBusy;
     }
   }
-  function open(p) { if (p !== page) lock(); page = p; if (p === 'esc' && esc?.fail) esc = null; paint(); }
+  function open(p) { if (p !== page) lock(); page = p; if (p === 'esc' && (esc?.fail || esc?.why)) esc = null; paint(); }
   document.querySelectorAll('[data-cal]').forEach(b => b.onclick = () => open(b.dataset.cal));
   $('x-start').onclick = () => begin(page); $('x-next').onclick = next; $('x-stop').onclick = stop; $('x-boot').onclick = reboot;
   $('x-props').onchange = $('x-eprops').onchange = () => { if (!$('x-props').checked && spinning()) halt(); paint(); };
   $('x-motors').onclick = e => { const b = e.target.closest('button'); if (b) spin([motors[+b.dataset.m]]); }; $('x-seq').onclick = () => spin(motors); $('x-halt').onclick = () => halt();
+  $('x-pprops').onchange = $('x-pbat').onchange = () => paint(); $('x-pgo').onclick = startPx4Esc; $('x-pagain').onclick = () => { esc = null; paint(); };
   $('x-ego').onclick = () => setEsc(3); $('x-eundo').onclick = () => setEsc(0); $('x-thr').onchange = () => range('x-thr', 1, 30); $('x-sec').onchange = () => range('x-sec', 1, 3);
   addEventListener('keydown', e => { if (e.key === 'Escape' && spinning()) halt(); }); document.addEventListener('visibilitychange', () => { if (document.hidden && spinning()) halt(); });
   return {
     paint, on(n, v) { ON[n]?.(v); },
     show(v) { if (shown && !v) lock(); shown = v; paint(); },
-    reset() { job = null; state = {}; readFor = null; imu = null; motors = null; motorsFor = null; esc = null; motorTurn++; run = null; motorEnd = 0; $('x-props').checked = $('x-eprops').checked = false; for (const i of ['x-mmsg', 'x-msaid', 'x-mnote', 'x-emsg', 'x-motors']) $(i).textContent = ''; $('x-draw').hidden = true; },
+    reset() { job = null; state = {}; readFor = null; imu = null; motors = null; motorsFor = null; esc = null; motorTurn++; run = null; motorEnd = 0; untick(); for (const i of ['x-mmsg', 'x-msaid', 'x-mnote', 'x-emsg', 'x-motors']) $(i).textContent = ''; $('x-draw').hidden = true; },
   };
 };
 })();
