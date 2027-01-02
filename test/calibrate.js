@@ -1,4 +1,5 @@
 // Drives the Calibrate tab in the real desktop app: node test/calibrate.js <path to executable> [extra args]
+// With PX4=<root folder of PX4's simulator image px4io/px4-sitl-sih> (needs root) it uses PX4's own firmware.
 // With SITL=<path to ArduPilot's arducopter simulator> it calibrates ArduPilot's own firmware, otherwise the simulated drones in vehicle.js.
 const path = require('path'), fs = require('fs'), os = require('os'), net = require('net'), assert = require('assert'), {spawn} = require('child_process');
 const {_electron} = require(require.resolve('playwright-core', {paths: [path.join(__dirname, '../desktop')]})); const V = require('./vehicle');
@@ -10,9 +11,9 @@ async function until(what, f, ms = 20000) { for (const t = Date.now(); Date.now(
   const tcp = async port => { await p.click('#link'); await p.check('#m-tcp'); await p.fill('#l-host', '127.0.0.1'); await p.fill('#l-num', String(port)); await p.click('#l-go'); await until('connects to port ' + port, async () => await p.getAttribute('#link', 'class') === 'ok' && !await p.isVisible('#dlg-link')); };
   try {
     await p.click('#h-sim'); await p.click('#t-cal'); await until('refuses while flying', async () => /armed/.test(await text('#x-why')) && await p.isDisabled('#x-start'));
-    if (process.env.SITL) await sitl(); else { const v = V.start(); stops.push(v.stop); await sims(v); }
+    if (process.env.SITL) await sitl(); else if (process.env.PX4) await px4(process.env.PX4); else { const v = V.start(); stops.push(v.stop); await sims(v); }
     assert.deepStrictEqual(errs, []); console.log('PASS');
-  } catch (e) { console.error('FAIL', e.message, errs, '\nmessage:', await text('#x-msg').catch(() => ''), '|', await text('#x-said').catch(() => ''), '|', await text('#x-mmsg').catch(() => ''), await text('#x-msaid').catch(() => '')); await shot('cal-fail').catch(() => {}); process.exitCode = 1; }
+  } catch (e) { console.error('FAIL', e.message, errs, '\nmessage:', await text('#x-msg').catch(() => ''), '|', await text('#x-said').catch(() => ''), '|', await text('#x-mmsg').catch(() => ''), await text('#x-msaid').catch(() => ''), '|', await text('#x-etext').catch(() => ''), await text('#x-pmsg').catch(() => '')); await shot('cal-fail').catch(() => {}); process.exitCode = 1; }
   await app.close().catch(() => {}); stops.forEach(f => f()); setTimeout(() => process.exit(), 500);
 
   async function accel(reach) { const names = ['Level', 'On its left side', 'On its right side', 'Nose down', 'Nose up', 'Upside down'];
@@ -37,6 +38,43 @@ async function until(what, f, ms = 20000) { for (const t = Date.now(); Date.now(
     x.failWith = 'Disconnect battery and try again'; await tab('gyro'); await p.click('#x-start'); await until('long failure text is whole', msg(/Disconnect battery and try again\.$/));
     await tab('motor'); await until('PX4 layout', async () => /Spin motor 2back left, counter-clockwise/.test(await text('#x-motors')), 30000); await p.check('#x-props'); await p.click('#x-motors button >> nth=1'); await until('PX4 motor 2', () => x.seen.some(s => s[0] === 2 && Math.abs(s[1] - .05) < 1e-6 && s[2] === 2)); await shot('cal-px4-motor'); await p.click('#x-halt'); await until('PX4 stop', () => x.seen.filter(s => Number.isNaN(s[1])).length >= 4);
     await until('ready again', () => p.isEnabled('#x-seq')); x.safety = true; await p.click('#x-seq'); await until('safety switch explained', async () => /safety switch/.test(await text('#x-mmsg')));
+    await esc4(async () => { x.battery = true; }, async () => { x.battery = false; }, async () => {}); assert.strictEqual(x.escs, 1);
+    for (const [k, v, re] of [['PWM_MAIN_TIM1', -4, /DShot/], ['UAVCAN_ENABLE', 3, /on CAN/], ['PWM_MAIN_FUNC4', 0, /Motor 4 is not assigned/]]) { const was = x.par.get(k); x.par.set(k, v); await tcp(5791); await until(k + ' ' + v + ' switches it off', async () => re.test(await text('#x-etext')) && !await p.isVisible('#x-pgo')); x.par.set(k, was); }
+    const tims = ['PWM_MAIN_TIM0', 'PWM_MAIN_TIM1']; tims.forEach(k => x.par.delete(k)); await tcp(5791); await until('unknown signal switches it off', async () => /did not say/.test(await text('#x-etext')) && !await p.isVisible('#x-pgo')); assert.strictEqual(x.escs, 1);
+  }
+  // PX4's ESC calibration: first with the battery still in, then properly.
+  async function esc4(batteryIn, batteryOut, plugIn) {
+    await tab('esc'); await until('PX4 ESC signal read', async () => /uses PWM/.test(await text('#x-etext')), 60000); await batteryIn(); await p.check('#x-pprops'); assert(await p.isDisabled('#x-pgo'), 'needs both ticks'); await p.check('#x-pbat');
+    const said = re => async () => re.test(await text('#x-pmsg')); await p.click('#x-pgo'); await p.click('#k-y'); await until('refused with the battery in', said(/Disconnect battery/)); await batteryOut(); await shot('cal-px4-esc');
+    await p.click('#x-pgo'); await p.click('#k-y'); await until('asks for the battery', said(/Plug in the battery now/)); await shot('cal-px4-esc-plug'); await plugIn(); await until('calibrates', said(/Calibrating/), 5000); await until('PX4 ESC calibration finished', said(/Finished/)); assert(await p.isVisible('#x-pgo'));
+  }
+  // PX4's own firmware. This test plays the simulator for it: it holds the drone in a position, turns it, and feeds PX4 the sensor readings that
+  // belong to that, with an accelerometer and a compass error that the calibration has to find. A small bridge turns PX4's UDP into TCP and
+  // adds the one setting that says "PWM", because the simulator has no PWM hardware.
+  async function px4(root) {
+    const pose = {roll: 0, pitch: 0, yaw: 0, turn: 0}, BIAS = .3, IRON = .1, noise = n => (Math.random() + Math.random() - 1) * n; let hil = null, t = 1e6, speed = 1, last = Date.now();
+    const Q = [['time_usec', 'Q'], ...'xacc yacc zacc xgyro ygyro zgyro xmag ymag zmag abs_pressure diff_pressure pressure_alt temperature'.split(' ').map(n => [n, 'f']), ['fields_updated', 'I']]; let off = 0;
+    MAV.BY_NAME.HIL_SENSOR = {id: 107, extra: 108, size: 64, fields: Q.map(([n, ty]) => { const g = {n, t: ty, len: 1, off}; off += ty === 'Q' ? 8 : 4; return g; })};
+    const body = ([n, e, d]) => { const {roll: r, pitch: q, yaw: y} = pose, c = Math.cos, z = Math.sin, a = n * c(y) + e * z(y), b = e * c(y) - n * z(y), x = a * c(q) - d * z(q), v = a * z(q) + d * c(q); return [x, b * c(r) + v * z(r), v * c(r) - b * z(r)]; };
+    const sim = net.createServer(c => { hil = c; c.on('data', () => {}); c.on('error', () => {}); c.on('close', () => { hil = null; }); }).listen(4560, '127.0.0.1'), tick = setInterval(() => {
+      const now = Date.now(); let n = Math.min(40, Math.round((now - last) * speed / 4)); if (!n) return; last = now; if (!hil) return; const out = [];
+      for (; n--;) { t += 4000; pose.yaw += pose.turn * .004; const a = body([0, 0, -9.80665]), g = body([0, 0, pose.turn]), m = body([.21, 0, .42]); out.push(MAV.encode('HIL_SENSOR', {time_usec: t, xacc: a[0] + BIAS + noise(.02), yacc: a[1] + noise(.02), zacc: a[2] + noise(.02), xgyro: g[0] + noise(.002), ygyro: g[1] + noise(.002), zgyro: g[2] + noise(.002), xmag: m[0] + noise(.002), ymag: m[1] + IRON + noise(.002), zmag: m[2] + noise(.002), abs_pressure: 1013 + noise(.02), temperature: 25 + noise(.05), fields_updated: 0x1fff}, {sys: 1})); }
+      hil.write(Buffer.concat(out)); }, 4); stops.push(() => { clearInterval(tick); sim.close(); hil?.destroy(); });
+    const run = (...a) => spawn('chroot', [root, '/usr/bin/env', 'PX4_SIM_MODEL=none_iris', 'HOME=/root', 'PATH=/usr/sbin:/usr/bin:/sbin:/bin', ...a], {stdio: ['ignore', fs.openSync(out + '/px4.log', 'w'), 'ignore']}), bin = '/opt/px4/bin/px4', P = run(bin, '-d', '/opt/px4/etc', '-w', '/tmp/kw-' + Date.now()); stops.push(() => P.kill());
+    const u = require('dgram').createSocket('udp4'), socks = new Set(), seen = {}; let pwm = false; stops.push(() => u.close());
+    const add = () => pwm && socks.forEach(c => c.write(MAV.encode('PARAM_VALUE', {param_id: 'PWM_MAIN_TIM0', param_value: MAV.paramToWire(400, 6, true), param_type: 6, param_index: 65535}, {sys: 1, comp: 1})));
+    const rx = new MAV.Parser((n, v) => { if (n === 'PARAM_VALUE') { add(); seen[v.param_id] = MAV.paramFromWire(v.param_value, v.param_type, true); } });
+    u.on('message', d => { rx.push(d); socks.forEach(c => c.write(d)); }); u.bind(14550, '127.0.0.1'); const up = d => u.send(d, 18570, '127.0.0.1'), srv = net.createServer(c => { socks.add(c); c.on('data', up); c.on('close', () => socks.delete(c)); c.on('error', () => {}); }).listen(5793, '127.0.0.1'); stops.push(() => srv.close());
+    const par = async k => { delete seen[k]; let n = 0; await until('reads ' + k, () => { if (!(n++ % 10)) up(MAV.encode('PARAM_REQUEST_READ', {param_index: -1, param_id: k, target_system: 1, target_component: 1}, {sys: 250})); return k in seen; }); return seen[k]; }; await wait(6000); await tcp(5793);
+    await tab('gyro'); await p.click('#x-start'); await until('gyro finished', msg(/Finished/)); await tab('level'); await p.click('#x-start'); await until('level finished', msg(/Finished/));
+    const R = Math.PI / 2, AT = [[0, 0], [-R, 0], [R, 0], [0, -R], [0, R], [2 * R, 0]], NAMES = ['level', 'left', 'right', 'nose down', 'nose up', 'upside down'], side = (i, c) => async () => (await p.getAttribute(`#x-poses li >> nth=${i}`, 'class')).includes(c), hold = i => { [pose.roll, pose.pitch] = AT[i]; }; speed = 3;
+    await tab('accel'); await p.click('#x-start'); for (const i of [0, 3, 1, 5, 2, 4]) { hold(i); await until('accelerometer: ' + NAMES[i], side(i, 'done'), 15000); if (i === 1) await shot('cal-px4-accel'); } await until('accelerometer finished', msg(/Finished/)); const a = await par('CAL_ACC0_XOFF'); console.log('     accelerometer offset X', a, 'wanted', BIAS); assert(Math.abs(a - BIAS) < .03);
+    await tab('mag'); await p.click('#x-start'); for (const i of [0, 1, 2, 3, 4, 5]) { hold(i); pose.turn = 0; await until('compass sees: ' + NAMES[i], side(i, 'now'), 15000); pose.turn = 1; if (!i) await until('asks to rotate', msg(/rotate/i)); await until('compass: ' + NAMES[i], side(i, 'done'), 15000); } pose.turn = 0; hold(0); await until('compass finished', msg(/Finished/)); const m = await par('CAL_MAG0_YOFF'); console.log('     compass offset Y', m, 'wanted', IRON); assert(Math.abs(m - IRON) < .02);
+    await p.click('#x-start'); await until('compass runs again', () => p.isVisible('#x-stop')); await p.click('#x-stop'); await until('compass stopped', msg(/Stopped/)); speed = 1;
+    await tab('esc'); await until('unknown signal is switched off', async () => /did not say/.test(await text('#x-etext')) && !await p.isVisible('#x-pgo'), 60000); pwm = true; add(); await wait(500); await p.click('#x-pagain');
+    const bat = s => run(bin.replace(/px4$/, 'px4-battery_simulator'), s); await esc4(async () => {}, async () => { bat('stop'); await wait(2500); }, async () => { await wait(1500); bat('start'); });
+    await tab('motor'); await until('PX4 layout', async () => /Spin motor 1front right, counter-clockwise/.test(await text('#x-motors')), 30000); await p.check('#x-props'); await p.click('#x-motors button >> nth=0'); await until('PX4 accepts the motor test', async () => /should be spinning/.test(await text('#x-mmsg'))); await until('and it ends', async () => /Finished/.test(await text('#x-mmsg')));
+    await p.click('#x-seq'); await until('sequence runs', async () => /should be/.test(await text('#x-mmsg'))); await p.click('#x-halt'); await until('stop accepted', async () => /Stopped/.test(await text('#x-mmsg')));
   }
   async function sitl() { // PART picks one half, so that both can run at the same time on two simulators
     const first = process.env.PART !== '2', port = first ? 5760 : 5770, P = spawn(process.env.SITL, ['-w', '-S', '--model', 'calibration', '--speedup', first ? '1' : '3', '--defaults', process.env.SITL_PARAMS, '-I' + (first ? 0 : 1)], {cwd: dir, stdio: 'ignore'}); stops.push(() => P.kill()); await wait(3000); await tcp(port);

@@ -12,7 +12,7 @@ Ground control for ArduPilot and PX4 drones, inspired by Mission Planner. For Wi
 - Satellite and street maps, with viewed areas kept on the device for use without internet
 - Artificial horizon, live readings, voice callouts, and flight actions with confirmations
 - Mission planning that opens and saves Mission Planner waypoint files
-- Calibration of the accelerometer, level, gyro and compass, a motor test, and ESC calibration for ArduCopter with PWM ESCs
+- Calibration of the accelerometer, level, gyro and compass, a motor test, and ESC calibration for ArduCopter and PX4 with PWM or OneShot ESCs
 - Parameter editing, drone messages and a MAVLink inspector
 - Flight logs in `.tlog` format (PC app)
 
@@ -31,14 +31,14 @@ The 32-bit Windows version uses Electron 43, the last series with 32-bit support
 
 ## Before you fly
 
-Every build is tested against a simulated drone, not real hardware. Make your first connection with the propellers off, check that the readings and modes are right, and keep your RC transmitter in hand. Calibration was tested against ArduCopter 4.7.3 in simulation. On PX4 it was tested only against a stand-in that sends PX4's messages. Take the propellers off before any motor test or ESC calibration. Radio calibration, frame choice and flight mode setup still need Mission Planner or QGroundControl.
+Every build is tested against a simulated drone, not real hardware. Make your first connection with the propellers off, check that the readings and modes are right, and keep your RC transmitter in hand. Calibration was tested against ArduCopter 4.7.3 in simulation. It was also tested against PX4's own firmware (a 1.17 development build) in simulation, with simulated sensors. No ESC has been calibrated with it yet. Take the propellers off before any motor test or ESC calibration. Radio calibration, frame choice and flight mode setup still need Mission Planner or QGroundControl.
 
 ## Build it yourself
 
 ```sh
 cd desktop && npm install && npm start   # PC app
 node test/vehicle.js                     # simulated drones: UDP to port 14577, TCP on 5790, a PX4 stand-in on 5791
-node test/calibrate.js <app>             # tests the Calibrate tab; set SITL and SITL_PARAMS to use ArduPilot's own firmware
+node test/calibrate.js <app>             # tests the Calibrate tab; set SITL and SITL_PARAMS to use ArduPilot's own firmware, or PX4 for PX4's
 cd android && gradle assembleDebug       # Android app, needs the Android SDK
 ```
 
