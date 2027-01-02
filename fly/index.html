@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Kitewire ground station</title>
+<meta name="description" content="Ground control for ArduPilot and PX4 drones on Windows, Ubuntu and Android.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://server.arcgisonline.com; font-src 'self'; object-src 'none'; base-uri 'none'">
+<meta name="theme-color" content="#2b2b2b"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="vendor/leaflet.css"><link rel="stylesheet" href="style.css">
+</head><body class="at-home">
+
+<div id="home"><div id="hello">
+  <div class="in"><h1>Kitewire</h1><p>Ground control for ArduPilot and PX4 drones.</p>
+    <button id="h-link" class="main">Connect a drone</button><button id="h-last" hidden></button><button id="h-sim">Fly the simulator</button>
+    <p id="h-web" hidden>You’re in the browser, where only the simulator flies. To link a real drone, <a href="https://fpvmk.github.io/kitewire/#download">get the app for Windows, Ubuntu or Android</a>.</p></div>
+</div></div>
+
+<header>
+  <button id="brand" aria-label="Kitewire start screen">Kitewire</button>
+  <nav role="tablist" aria-label="Views">
+    <button role="tab" id="t-fly" data-tab="fly" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="l" cx="12" cy="12" r="9.5"/><path class="a" d="M3.5 13.5h17a8.7 8.7 0 0 1-17 0z"/><path class="l" d="M5.5 10.5h4l2.5 2.5 2.5-2.5h4"/></svg>Fly</button>
+    <button role="tab" id="t-plan" data-tab="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="l" d="M5 18.5 9.5 7l6 9L19.5 5.5"/><g class="a"><circle cx="5" cy="18.5" r="2.8"/><circle cx="9.5" cy="7" r="2.8"/><circle cx="15.5" cy="16" r="2.8"/><circle cx="19.5" cy="5.5" r="2.8"/></g></svg>Plan</button>
+    <button role="tab" id="t-params" data-tab="params"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="l" d="M3 6h18M3 12h18M3 18h18"/><path class="a" d="M14 3h4v6h-4zM5 9h4v6H5zM12 15h4v6h-4z"/></svg>Settings</button>
+    <button role="tab" id="t-cal" data-tab="cal"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="l" d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle class="l" cx="12" cy="12" r="7"/><circle class="a" cx="12" cy="12" r="3"/></svg>Calibrate</button>
+    <button role="tab" id="t-mix" data-tab="mix"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="l" d="M3 5h6l6 14h6M3 19h6l1.7-4M13.3 9 15 5h6"/><g class="a"><circle cx="3.5" cy="5" r="2.3"/><circle cx="3.5" cy="19" r="2.3"/><circle cx="20.5" cy="5" r="2.3"/><circle cx="20.5" cy="19" r="2.3"/></g></svg>Mixers</button>
+    <button role="tab" id="t-msgs" data-tab="msgs"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="l" d="M3 4h18v13H11l-5 4v-4H3z"/><path class="b" d="M7 8.5h10M7 12.5h7"/></svg>Messages</button>
+  </nav>
+  <select id="veh" aria-label="Active drone" hidden></select>
+  <div id="quick"><select id="c-what" aria-label="Connection"></select><select id="c-baud" aria-label="Baud rate"></select></div>
+  <button id="link"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="l" d="M12 22v-5M8.5 2v6M15.5 2v6"/><path class="p" d="M5.5 7.5h13V11a6.5 6.5 0 0 1-13 0z"/></svg><span id="linktext">Connect</span></button>
+</header>
+
+<main id="main" data-view="fly">
+  <div id="mapwrap"><canvas id="grid"></canvas><div id="map"></div><div id="maphint" hidden></div><div id="toast" role="status" aria-live="polite"></div>
+    <div class="maptools"><select id="layer" aria-label="Map type"><option value="sat">Satellite</option><option value="osm">Street map</option><option value="grid">Grid</option></select>
+      <button class="chk" id="follow" aria-pressed="true">Follow</button><button class="chk" id="voice" aria-pressed="false">Voice</button><button id="fit">Fit</button><button id="clrtrack">Clear track</button><span id="coord"></span></div></div>
+  <aside id="p-fly">
+    <canvas id="hud" role="img" aria-label="Artificial horizon with speed, altitude and heading"></canvas>
+    <div class="tabs" role="tablist" aria-label="Flight panels"><button role="tab" id="s-quick" data-sub="quick">Quick</button><button role="tab" id="s-acts" data-sub="acts">Actions</button><button role="tab" id="s-status" data-sub="status">Status</button></div>
+    <div class="sub" id="u-quick"><dl id="vals"></dl></div>
+    <div class="sub pad" id="u-acts"><div class="acts">
+        <button id="a-arm">Arm</button><button id="a-takeoff">Take off</button>
+        <button id="a-hold">Hold position</button><button id="a-rtl">Return home</button>
+        <button id="a-land">Land here</button><button id="a-start">Start mission</button></div>
+      <div class="row nowrap gap"><label for="mode" class="nobr">Flight mode</label><select id="mode"></select><button id="a-mode">Set</button></div>
+      <button id="a-kill" class="danger wide">Emergency motor stop</button>
+      <p class="dim gap">Click the map to send the drone to a point.</p></div>
+    <div class="sub" id="u-status"><dl id="allvals"></dl></div>
+  </aside>
+  <aside id="p-plan" hidden>
+    <p id="plansum"></p>
+    <div class="acts"><button id="p-write">Write to drone</button><button id="p-read">Read from drone</button>
+      <button id="p-open">Open file</button><button id="p-save">Save file</button><button id="p-undo">Undo</button><button id="p-clear">Clear</button></div>
+    <input type="file" id="p-file" hidden><p id="p-prog" role="status"></p>
+    <div class="flds"><div><label for="defalt">Altitude (m)</label><input id="defalt" type="number" min="1" max="1000" value="30"></div>
+      <div><label for="addcmd">Add a command</label><select id="addcmd"><option value="">Choose…</option></select></div></div>
+    <p class="dim help">Click the map to add a waypoint. Drag a marker to move it. Altitudes are above home.</p>
+  </aside>
+  <div id="p-wps" hidden><table><thead><tr><th>#</th><th>Command</th><th>Option</th><th>Alt (m)</th><th>Latitude</th><th>Longitude</th><th>Distance</th><th></th></tr></thead><tbody id="wps"></tbody></table></div>
+  <div class="page" id="p-params" hidden>
+    <div class="side"><button id="q-load">Load from drone</button><button id="q-save" disabled>Save to file</button><label for="q-find">Search</label><input id="q-find" type="search" placeholder="RTL_ALT">
+      <p id="q-info" class="dim" role="status">Load the list to view and change parameters stored on the drone.</p></div>
+    <div class="scroll"><table><thead><tr><th>Name</th><th>Value</th><th></th></tr></thead><tbody id="ptab"></tbody></table></div></div>
+  <div class="page split" id="p-cal" hidden>
+    <div id="x-list" class="mside" role="tablist" aria-label="Calibrations"><button role="tab" data-cal="accel">Accelerometer<small></small></button><button role="tab" data-cal="level">Level<small></small></button><button role="tab" data-cal="gyro">Gyro<small></small></button><button role="tab" data-cal="mag">Compass<small></small></button><button role="tab" data-cal="radio">Radio</button><button role="tab" data-cal="motor">Motors</button><button role="tab" data-cal="esc">ESC calibration</button></div>
+    <div id="x-body" class="mbody"><p id="x-why" class="note" role="status" hidden></p>
+      <section id="x-sensor"><h2 id="x-title"></h2><p id="x-text"></p>
+        <div class="row"><button id="x-start" class="main">Start</button><button id="x-next" class="main" hidden>Next</button><button id="x-stop" hidden>Cancel</button><button id="x-boot" hidden>Restart the drone</button></div>
+        <p id="x-msg" role="status" aria-live="polite"></p><div id="x-bars"></div><ul id="x-poses"></ul><ul id="x-said" class="dim"></ul><p id="x-live" class="num dim"></p></section>
+      <section id="x-radio" hidden><h2>Radio</h2><p>Teaches the drone how far your transmitter’s sticks and switches move.</p>
+        <p class="note bad">Take every propeller off first. Moving the sticks can arm some drones.</p><p id="r-why"></p>
+        <label class="tick" id="r-tick"><input type="checkbox" id="r-props"> All propellers are off</label>
+        <div class="row"><button id="r-go" class="main">Start</button><button id="r-next" class="main" hidden>Next</button><button id="r-stop" hidden>Cancel</button></div>
+        <p id="r-msg" role="status" aria-live="polite"></p><p id="r-note"></p><div id="r-bars"></div></section>
+      <section id="x-motor" hidden><h2>Motor test</h2><p>Spins one motor at a time, so you can check that each one is in the right place and turns the right way.</p>
+        <p class="note bad">Take every propeller off first. Hold the drone down and keep clear of the motors. They need the flight battery.</p>
+        <label class="tick"><input type="checkbox" id="x-props"> All propellers are off</label>
+        <div class="row"><label for="x-thr">Throttle (%)</label><input id="x-thr" type="number" min="1" max="30" value="5"><label for="x-sec">Seconds</label><input id="x-sec" type="number" min="1" max="3" value="2"></div>
+        <div class="row"><button id="x-seq">Spin all in order</button><button id="x-halt" class="danger">Stop motors</button></div>
+        <p id="x-mmsg" role="status" aria-live="polite"></p><p id="x-msaid" class="dim"></p><p id="x-mwhat" class="dim"></p><p id="x-mnote" class="dim"></p>
+        <div id="x-layout"><div id="x-draw" hidden></div><div id="x-motors"></div></div>
+        <p class="dim">If a motor does not move, raise the throttle a little. If the wrong motor spins, swap the ESC signal wires or the output settings. If it turns the wrong way, swap any two of its three wires.</p></section>
+      <section id="x-esc" hidden><h2>ESC calibration</h2><p id="x-etext"></p>
+        <div id="x-edo"><p class="note bad">Take every propeller off first. The motors can start at full power.</p><p>Your RC transmitter must be on and already calibrated, or the drone skips this.</p><label class="tick"><input type="checkbox" id="x-eprops"> All propellers are off</label><button id="x-ego" class="main">Prepare</button></div>
+        <div id="x-eset"><p><b>Ready for the next start.</b> Now, with the propellers off:</p><ol><li>Unplug USB and the battery.</li><li>Plug in the battery only. Press the safety switch if the drone has one.</li><li>Wait for the ESCs to beep, about ten seconds.</li><li>Unplug the battery, then start the drone normally and run the motor test.</li></ol><button id="x-eundo">Call it off</button></div>
+        <div id="x-pdo" hidden><p class="note bad">Take every propeller off first. If an ESC already has power, or does not know this calibration, its motor runs at full speed. Unplugging the battery stops it.</p><ol><li>Unplug the battery. Keep the drone on USB power.</li><li>Tick both boxes and press Start.</li><li>Plug the battery in when this page says so. You have six seconds.</li><li>Wait for the ESCs to beep, then run the motor test.</li></ol><p class="dim">If you just changed the output type, restart the drone before you do this.</p>
+          <label class="tick"><input type="checkbox" id="x-pprops"> All propellers are off</label><label class="tick"><input type="checkbox" id="x-pbat"> The battery is unplugged</label><button id="x-pgo" class="main">Start</button></div>
+        <p id="x-pmsg" role="status" aria-live="assertive"></p><button id="x-pagain" hidden>Read the settings again</button><p id="x-emsg" class="warn" role="alert"></p></section>
+    </div></div>
+  <div class="page split" id="p-mix" hidden>
+    <div class="mside" role="tablist" aria-label="Mixers"><button role="tab" data-mix="sticks">Sticks</button><button role="tab" data-mix="switches">Switches</button><button role="tab" data-mix="outputs">Motors and servos</button></div>
+    <div class="mbody" id="m-body"><p id="m-why" class="note" role="status" hidden></p><button id="m-again" hidden>Read the settings again</button>
+      <p data-about="sticks">Choose which transmitter channel moves what. Press Detect and move the stick, and Kitewire finds the channel.</p><p data-about="switches" hidden>Choose what your switches and knobs do.</p><p data-about="outputs" hidden>Choose which motor or servo each output drives.</p>
+      <div id="m-find" class="note" hidden><span id="m-say" role="status" aria-live="polite"></span> <button id="m-nofind">Cancel</button></div><div id="m-warn" class="note bad" hidden></div>
+      <div id="m-rows"></div>
+      <div id="m-foot" hidden><button id="m-write" class="main">Write to drone</button><button id="m-undo">Undo changes</button><button id="m-boot" hidden>Restart the drone</button><p id="m-msg" role="status" aria-live="polite"></p></div></div></div>
+  <div class="page" id="p-msgs" hidden>
+    <section><h2>Messages from the drone <button id="b-logs" hidden>Open flight logs</button></h2><ul id="log"></ul></section>
+    <section><h2>MAVLink traffic</h2><p id="stats" class="dim"></p><div id="insp"></div></section></div>
+</main>
+
+<dialog id="dlg-link"><form id="lform"><h2>Connect a drone</h2>
+  <div class="seg" id="lmode">
+    <label><input type="radio" name="m" id="m-serial" value="serial"><span id="m-serial-t">COM port</span></label><label><input type="radio" name="m" id="m-udplisten" value="udplisten">UDP listen</label>
+    <label><input type="radio" name="m" id="m-udpout" value="udpout">UDP to host</label><label><input type="radio" name="m" id="m-tcp" value="tcp">TCP</label><label><input type="radio" name="m" id="m-sim" value="sim">Simulator</label></div>
+  <div data-for="serial"><div class="f"><label for="l-port">Port</label><div class="row nowrap"><input id="l-port" placeholder="COM3 or /dev/ttyUSB0" autocomplete="off"><button type="button" id="l-scan">Find</button></div><div id="portlist" class="row"></div></div>
+    <div class="f"><label for="l-baud">Baud rate</label><select id="l-baud"></select></div><p class="small dim">Telemetry radios usually use 57600. USB usually uses 115200.</p></div>
+  <div data-for="udpout tcp"><div class="f"><label for="l-host">Host</label><input id="l-host" placeholder="192.168.4.1" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div>
+  <div data-for="udplisten udpout tcp"><div class="f"><label for="l-num">Port number</label><input id="l-num" type="number" min="1" max="65535"></div></div>
+  <p data-for="udplisten" class="small dim">Waits for the drone to send to this device. 14550 is the usual port. Your firewall may ask the first time.</p>
+  <p data-for="tcp" class="small dim">5760 is the usual port for Wi-Fi bridges and ArduPilot SITL.</p>
+  <p data-for="sim">A simulated quadcopter on a test field. Nothing real moves.</p>
+  <p id="l-need" class="small warn" hidden>Real links need the installed app. <a href="https://fpvmk.github.io/kitewire/#download">Download it</a>.</p>
+  <p id="l-err" class="warn" role="alert"></p>
+  <div class="row"><button class="main" id="l-go">Connect</button><button type="button" id="l-stop">Disconnect</button><button type="button" id="l-x">Close</button></div></form></dialog>
+<dialog id="dlg-ask"><h2 id="k-t"></h2><p id="k-p"></p><div class="f" id="k-f"><label for="k-n" id="k-l"></label><input id="k-n" type="number"></div><div class="row"><button id="k-y"></button><button id="k-x">Cancel</button></div></dialog>
+
+<script src="vendor/leaflet.js"></script><script src="mavlink.js"></script><script src="native.js"></script><script src="sim.js"></script><script src="mixers.js"></script><script src="calibrate.js"></script><script src="app.js"></script>
+</body></html>
