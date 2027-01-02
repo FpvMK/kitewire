@@ -56,7 +56,7 @@ const INFO = {
 const MAGFAIL = {5: 'failed', 6: 'failed: it seems to be mounted facing another way than the settings say', 7: 'failed: the magnetic field here is too strong or too weak', 8: 'failed: too much magnetism near the sensor', 9: 'failed: the readings are distorted', 10: 'failed: the readings don’t agree with each other'};
 const PWM = {0: 'PWM', 1: 'OneShot', 2: 'OneShot125'}, PWMNAME = {3: 'brushed motors', 4: 'DShot150', 5: 'DShot300', 6: 'DShot600', 7: 'DShot1200', 8: 'PWM with the output’s own range', 9: 'PWM angle'};
 
-globalThis.Calibrate = ({vehicle, live, send, command, ask, getParam, setParam, allParams, log, speak}) => {
+globalThis.Calibrate = ({vehicle, live, send, command, ask, getParam, setParam, allParams, log, speak, radio}) => {
   let page = 'accel', shown = false, job = null, state = {}, readFor = null, imu = null, motors = null, motorsFor = null, run = null, motorTurn = 0, motorEnd = 0, esc = null, escBusy = false;
   const V = vehicle, px4 = () => V().kind === 'px4', multi = () => px4() || V().kind === 'copter', known = () => V().kind !== 'other';
   // ArduPilot reports itself armed while it tests a motor, so that one is not a reason to stop.
@@ -72,7 +72,7 @@ globalThis.Calibrate = ({vehicle, live, send, command, ask, getParam, setParam, 
     paint();
   }
   async function begin(kind) {
-    if (active() || !ready() || V().armed) return;
+    if (active() || radio.busy() || !ready() || V().armed) return;
     const j = job = {kind, state: 'start', at: Date.now(), sides: {}, comps: new Map(), said: [], pct: null, note: ''}, p = px4(), go = (c, v, ms) => command(c, v, 1, false, ms); paint();
     if (kind === 'esc') setTimeout(() => finish(j, 'fail', 'The drone stopped answering. Unplug the battery'), 30000);
     try {
@@ -232,11 +232,11 @@ globalThis.Calibrate = ({vehicle, live, send, command, ask, getParam, setParam, 
     $('x-stop').hidden = !(on && j.state === 'run'); $('x-stop').disabled = !live(); $('x-boot').hidden = !(j?.reboot && !on); $('x-boot').disabled = !live() || V0.armed;
   }
   function paint() {
-    if (!shown) return; const s = page === 'motor' ? 'motor' : page === 'esc' ? 'esc' : 'sensor', V0 = V(); for (const x of ['sensor', 'motor', 'esc']) $('x-' + x).hidden = x !== s;
+    if (!shown) return; const s = page === 'motor' ? 'motor' : page === 'esc' ? 'esc' : page === 'radio' ? 'radio' : 'sensor', V0 = V(); for (const x of ['sensor', 'motor', 'esc', 'radio']) $('x-' + x).hidden = x !== s;
     document.querySelectorAll('[data-cal]').forEach(b => { const k = b.dataset.cal; b.setAttribute('aria-selected', k === page); const e = b.querySelector('small'); if (!e) return; const t = active() && job.kind === k ? 'In progress' : !live() ? '' : state[k] === 'ok' ? 'Calibrated' : state[k] === 'no' ? 'Not calibrated' : ''; if (e.textContent !== t) e.textContent = t; e.className = state[k] === 'no' && t !== 'In progress' ? 'warn' : ''; });
     text('x-why', !live() ? 'Connect to a drone first.' : !known() ? 'Kitewire can calibrate ArduPilot and PX4 only.' : V0.armed && !ours() ? 'The motors are armed. Land and disarm first.' : active() && job.kind !== page && s === 'sensor' ? `${INFO[job.kind].t} calibration is still in progress.` : ''); $('x-why').hidden = !$('x-why').textContent;
     if (live()) { readState(); if (s === 'motor') readMotors(); if (s === 'esc') px4() ? readPx4Esc() : readEsc(); }
-    if (s === 'sensor') paintSensor();
+    if (s === 'sensor') paintSensor(); radio.show(s === 'radio'); radio.paint();
     if (s === 'motor') {
       const ok = unlocked() && !active(); text('x-mwhat', !live() || multi() ? motors || !live() ? '' : 'Reading the motor layout…' : 'The motor test is for multicopters.'); if (motors && motors[0].x != null) html('x-draw', diagram(motors, run));
       $('x-props').disabled = !ready() || !multi(); if (!ready() && $('x-props').checked) $('x-props').checked = false; document.querySelectorAll('#x-motors button,#x-seq').forEach(b => b.disabled = !ok || spinning()); $('x-halt').disabled = !live() || !multi() || !motors;
@@ -261,7 +261,7 @@ globalThis.Calibrate = ({vehicle, live, send, command, ask, getParam, setParam, 
   addEventListener('keydown', e => { if (e.key === 'Escape' && spinning()) halt(); }); document.addEventListener('visibilitychange', () => { if (document.hidden && spinning()) halt(); });
   return {
     paint, on(n, v) { ON[n]?.(v); },
-    show(v) { if (shown && !v) lock(); shown = v; paint(); },
+    show(v) { if (shown && !v) { lock(); radio.show(false); } shown = v; paint(); },
     reset() { job = null; state = {}; readFor = null; imu = null; motors = null; motorsFor = null; esc = null; motorTurn++; run = null; motorEnd = 0; untick(); for (const i of ['x-mmsg', 'x-msaid', 'x-mnote', 'x-emsg', 'x-motors']) $(i).textContent = ''; $('x-draw').hidden = true; },
   };
 };

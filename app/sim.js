@@ -7,7 +7,9 @@ class Sim {
     this.home = {lat: -35.363262, lon: 149.165237, alt: 584};
     Object.assign(this, {x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, roll: 0, pitch: 0, mode: 5, armed: false, air: false, wp: 0, hold: 0, batt: 1, t: 0, speed: 8, tgt: null});
     this.items = mission; this.up = null;
-    this.par = new Map(Object.entries({ANGLE_MAX:4500,ARMING_CHECK:1,ATC_ANG_PIT_P:4.5,ATC_ANG_RLL_P:4.5,ATC_ANG_YAW_P:4.5,ATC_RAT_PIT_D:.0036,ATC_RAT_PIT_I:.135,ATC_RAT_PIT_P:.135,ATC_RAT_RLL_D:.0036,ATC_RAT_RLL_I:.135,ATC_RAT_RLL_P:.135,BATT_CAPACITY:5200,BATT_LOW_VOLT:14.4,BATT_MONITOR:4,COMPASS_OFS_X:12,COMPASS_OFS_Y:-31,COMPASS_OFS_Z:8,COMPASS_USE:1,ESC_CALIBRATION:0,FENCE_ALT_MAX:120,FENCE_ENABLE:0,FENCE_RADIUS:300,FRAME_CLASS:1,FRAME_TYPE:1,FS_GCS_ENABLE:0,FS_THR_ENABLE:1,INS_ACCOFFS_X:.02,INS_ACCOFFS_Y:-.01,INS_ACCOFFS_Z:.04,LAND_SPEED:50,LOIT_SPEED:1250,MOT_PWM_TYPE:0,PILOT_SPEED_UP:250,RTL_ALT:3000,RTL_LOIT_TIME:5000,SYSID_THISMAV:1,WPNAV_ACCEL:250,WPNAV_SPEED:800,WPNAV_SPEED_DN:150,WPNAV_SPEED_UP:250}));
+    this.par = new Map(Object.entries({ANGLE_MAX:4500,ARMING_CHECK:1,ATC_ANG_PIT_P:4.5,ATC_ANG_RLL_P:4.5,ATC_ANG_YAW_P:4.5,ATC_RAT_PIT_D:.0036,ATC_RAT_PIT_I:.135,ATC_RAT_PIT_P:.135,ATC_RAT_RLL_D:.0036,ATC_RAT_RLL_I:.135,ATC_RAT_RLL_P:.135,BATT_CAPACITY:5200,BATT_LOW_VOLT:14.4,BATT_MONITOR:4,COMPASS_OFS_X:12,COMPASS_OFS_Y:-31,COMPASS_OFS_Z:8,COMPASS_USE:1,ESC_CALIBRATION:0,FENCE_ALT_MAX:120,FENCE_ENABLE:0,FENCE_RADIUS:300,FRAME_CLASS:1,FRAME_TYPE:1,FS_GCS_ENABLE:0,FS_THR_ENABLE:1,INS_ACCOFFS_X:.02,INS_ACCOFFS_Y:-.01,INS_ACCOFFS_Z:.04,LAND_SPEED:50,LOIT_SPEED:1250,MOT_PWM_TYPE:0,PILOT_SPEED_UP:250,RTL_ALT:3000,RTL_LOIT_TIME:5000,SYSID_THISMAV:1,WPNAV_ACCEL:250,WPNAV_SPEED:800,WPNAV_SPEED_DN:150,WPNAV_SPEED_UP:250,FLTMODE_CH:5,FLTMODE1:0,FLTMODE2:2,FLTMODE3:16,FLTMODE4:5,FLTMODE5:3,FLTMODE6:6,RCMAP_ROLL:1,RCMAP_PITCH:2,RCMAP_THROTTLE:3,RCMAP_YAW:4}));
+    for (let i = 1; i <= 8; i++) { for (const [k, v] of [['MIN', 1100], ['MAX', 1900], ['TRIM', i === 3 ? 1100 : 1500], ['REVERSED', 0], ['OPTION', {6: 18, 7: 31}[i] || 0]]) this.par.set(`RC${i}_${k}`, v); for (const [k, v] of [['FUNCTION', i < 5 ? 32 + i : 0], ['MIN', 1100], ['MAX', 1900], ['TRIM', 1500], ['REVERSED', 0]]) this.par.set(`SERVO${i}_${k}`, v); }
+    this.rc = [1500, 1500, 1006, 1500, 1295, 1006, 1006, 1500]; this.rcHz = 2; this.rcT = 0; // the simulated transmitter
     this.rx = new MAV.Parser((n, v) => v && this.handle(n, v));
     this.timer = setInterval(() => this.tick(.1), 100);
   }
@@ -71,6 +73,7 @@ class Sim {
       if (this.up.a.length < this.up.n) this.ask(this.up.a.length);
       else { this.items = this.up.a; this.up = null; if (this.mode !== 3) this.wp = 1; this.tx('MISSION_ACK', {target_system: 255, target_component: 190}); this.text(`Mission received: ${this.items.length - 1} commands`); }
     } else if (n === 'MISSION_SET_CURRENT') { if (this.items[v.seq]) { this.wp = v.seq; this.hold = 0; } this.tx('MISSION_CURRENT', {seq: this.wp}); }
+    else if (n === 'REQUEST_DATA_STREAM' && v.req_stream_id === 3) { this.rcHz = v.req_message_rate; this.rcT = 0; }
     else if (n === 'PARAM_REQUEST_LIST') { let i = 0; for (const k of this.par.keys()) this.sendPar(k, i++); }
     else if (n === 'PARAM_REQUEST_READ') { const ks = [...this.par.keys()], i = v.param_index >= 0 ? v.param_index : ks.indexOf(v.param_id); if (ks[i]) this.sendPar(ks[i], i); }
     else if (n === 'PARAM_SET' && this.par.has(v.param_id)) { this.par.set(v.param_id, v.param_value); if (v.param_id === 'WPNAV_SPEED') this.speed = v.param_value / 100; this.sendPar(v.param_id, 65535); }
@@ -122,6 +125,11 @@ class Sim {
     this.calTick(dt, Math.round(this.t * 10)); if (this.pose) { this.tilt ||= [0, 0]; [this.roll, this.pitch] = this.tilt = this.tilt.map((x, i) => x + (this.pose[i] - x) * .25); } else this.tilt = null;
     const ms = this.t * 1000, [lat, lon] = this.ll(), n = Math.round(this.t * 10), gs = Math.hypot(this.vx, this.vy), hdg = (this.yaw / rad + 360) % 360, V = 14 + this.batt * 2.7;
     this.tx('ATTITUDE', {time_boot_ms: ms, roll: this.roll, pitch: this.pitch, yaw: this.yaw});
+    if (this.rcHz > 5 || n % 5 === 0) { // while the radio page is open the sticks and switches move by themselves, one after the other, and then rest
+      const c = this.rc.slice(), k = Math.floor(this.rcT += dt) % 13; if (this.rcHz === 10 && k < 8 && !this.still) c[k] = this.rcT % 1 < .5 ? 1994 : 1006;
+      this.tx('RC_CHANNELS', {time_boot_ms: ms, chancount: 8, ...Object.fromEntries(Array.from({length: 18}, (_, i) => [`chan${i + 1}_raw`, c[i] ?? 65535]))});
+      this.tx('SERVO_OUTPUT_RAW', Object.fromEntries([1, 2, 3, 4].map(i => [`servo${i}_raw`, this.air ? 1480 + i * 3 : 1000])));
+    }
     if (n % 2 === 0) {
       this.tx('GLOBAL_POSITION_INT', {time_boot_ms: ms, lat: lat * 1e7, lon: lon * 1e7, alt: (this.home.alt + this.z) * 1000, relative_alt: this.z * 1000, vx: this.vy * 100, vy: this.vx * 100, vz: -this.vz * 100, hdg: hdg * 100});
       this.tx('VFR_HUD', {airspeed: gs, groundspeed: gs, alt: this.home.alt + this.z, climb: this.vz, heading: hdg, throttle: this.air ? 38 + this.vz * 6 : 0});

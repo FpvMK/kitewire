@@ -5,9 +5,11 @@ const dgram = require('dgram'), net = require('net');
 const HOME = [{seq: 0, frame: 0, command: 16, param1: 0, param2: 0, param3: 0, param4: 0, x: -353632620, y: 1491652370, z: 584}];
 // Sends the messages PX4's commander sends (calibration_routines.cpp, accelerometer_calibration.cpp, mag_calibration.cpp). Not PX4 itself.
 class Px4 extends Sim {
-  constructor(...a) { super(...a); this.seen = []; for (const [k, v] of Object.entries({CAL_ACC0_ID: 0, CAL_GYRO0_ID: 1310988, CAL_MAG0_ID: 396809, CA_ROTOR_COUNT: 4, CA_ROTOR0_PX: .15, CA_ROTOR0_PY: .15, CA_ROTOR0_KM: .05, CA_ROTOR1_PX: -.15, CA_ROTOR1_PY: -.15, CA_ROTOR1_KM: .05, CA_ROTOR2_PX: .15, CA_ROTOR2_PY: -.15, CA_ROTOR2_KM: -.05, CA_ROTOR3_PX: -.15, CA_ROTOR3_PY: .15, CA_ROTOR3_KM: -.05, PWM_MAIN_FUNC1: 101, PWM_MAIN_FUNC2: 102, PWM_MAIN_FUNC3: 103, PWM_MAIN_FUNC4: 104, PWM_MAIN_TIM0: 400, PWM_MAIN_TIM1: -1, UAVCAN_ENABLE: 0, UAVCAN_EC_FUNC1: 101})) this.par.set(k, v); }
+  constructor(...a) { super(...a); this.seen = []; for (const [k, v] of Object.entries({CAL_ACC0_ID: 0, CAL_GYRO0_ID: 1310988, CAL_MAG0_ID: 396809, CA_ROTOR_COUNT: 4, CA_ROTOR0_PX: .15, CA_ROTOR0_PY: .15, CA_ROTOR0_KM: .05, CA_ROTOR1_PX: -.15, CA_ROTOR1_PY: -.15, CA_ROTOR1_KM: .05, CA_ROTOR2_PX: .15, CA_ROTOR2_PY: -.15, CA_ROTOR2_KM: -.05, CA_ROTOR3_PX: -.15, CA_ROTOR3_PY: .15, CA_ROTOR3_KM: -.05, PWM_MAIN_FUNC1: 101, PWM_MAIN_FUNC2: 102, PWM_MAIN_FUNC3: 103, PWM_MAIN_FUNC4: 104, PWM_MAIN_TIM0: 400, PWM_MAIN_TIM1: -1, UAVCAN_ENABLE: 0, UAVCAN_EC_FUNC1: 101, RC_MAP_ROLL: 0, RC_MAP_PITCH: 0, RC_MAP_THROTTLE: 0, RC_MAP_YAW: 0, RC_MAP_FLTMODE: 0, RC_MAP_ARM_SW: 0, RC_MAP_KILL_SW: 0, COM_FLTMODE1: -1, COM_RC_IN_MODE: 3})) this.par.set(k, v); }
+  sendPar(k, i) { const x = this.par.get(k), t = Number.isInteger(x) ? 6 : 9; this.tx('PARAM_VALUE', {param_id: k, param_value: MAV.paramToWire(x, t, true), param_type: t, param_count: this.par.size, param_index: i}); }
   tx(n, v) { super.tx(n, n === 'HEARTBEAT' ? {...v, autopilot: 12, custom_mode: 4 << 16 | 3 << 24} : v); }
   handle(n, v) {
+    if (n === 'PARAM_SET') v = {...v, param_value: MAV.paramFromWire(v, true)};
     const c = v.command, ack = r => this.tx('COMMAND_ACK', {command: c, result: r});
     if (n !== 'COMMAND_LONG' || (c !== 241 && c !== 310)) return super.handle(n, v);
     if (c === 310) { this.seen.push([v.param5, v.param1, v.param2]); return ack(this.safety ? 2 : 0); }

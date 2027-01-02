@@ -13,6 +13,7 @@ const DEFS = {
   27:['RAW_IMU',144,'Q time_usec,h xacc,h yacc,h zacc,h xgyro,h ygyro,h zgyro,h xmag,h ymag,h zmag'],
   30:['ATTITUDE',39,'I time_boot_ms,f roll,f pitch,f yaw,f rollspeed,f pitchspeed,f yawspeed'],
   33:['GLOBAL_POSITION_INT',104,'I time_boot_ms,i lat,i lon,i alt,i relative_alt,h vx,h vy,h vz,H hdg'],
+  36:['SERVO_OUTPUT_RAW',222,'I time_usec,'+Array.from({length:8},(_,i)=>`H servo${i+1}_raw`)+',B port|'+Array.from({length:8},(_,i)=>`H servo${i+9}_raw`)],
   39:['MISSION_ITEM',254,'f param1,f param2,f param3,f param4,f x,f y,f z,H seq,H command,B target_system,B target_component,B frame,B current,B autocontinue|B mission_type'],
   40:['MISSION_REQUEST',230,'H seq,B target_system,B target_component|B mission_type'],
   41:['MISSION_SET_CURRENT',28,'H seq,B target_system,B target_component'],
@@ -67,6 +68,7 @@ function encode(name, v, {sys = 255, comp = 190, v2 = true} = {}) {
     const val = v[f.n] ?? 0;
     if (f.t === 'c') { for (let i = 0; i < Math.min(f.len, val.length); i++) p[f.off + i] = val.charCodeAt(i); }
     else if (f.arr) { for (let i = 0; i < f.len; i++) SET[f.t](d, f.off + i * SIZE[f.t], val[i] ?? 0); }
+    else if (val instanceof Uint8Array) p.set(val, f.off); // from paramToWire
     else SET[f.t](d, f.off, val);
   }
   let n = m.size;
@@ -105,6 +107,7 @@ class Parser {
           else if (f.arr) v[f.n] = Array.from({length: f.len}, (_, k) => GET[f.t](d, f.off + k * SIZE[f.t]));
           else v[f.n] = GET[f.t](d, f.off);
         }
+        if (id === 22 || id === 23) v.raw = p.slice(0, 4); // see paramFromWire
         this.v2 ||= v2;
         this.onMsg(m.name, v, meta);
       } else this.onMsg('MSG_' + id, null, meta);
@@ -115,10 +118,10 @@ class Parser {
 }
 
 // PX4 sends integer parameters as raw bytes inside the float; ArduPilot sends them as plain numbers.
-const conv = new DataView(new ArrayBuffer(4));
+// Those bytes must never become a JavaScript number on the way: -1 looks like "not a number", and Chromium changes its bytes.
 const INT_T = {1:'B',2:'b',3:'H',4:'h',5:'I',6:'i'};
-const paramFromWire = (f, type, px4) => { if (!px4 || !INT_T[type]) return f; conv.setInt32(0, 0); conv.setFloat32(0, f, true); return GET[INT_T[type]](conv, 0); };
-const paramToWire = (v, type, px4) => { if (!px4 || !INT_T[type]) return v; conv.setInt32(0, 0); SET[INT_T[type]](conv, 0, v); return conv.getFloat32(0, true); };
+const paramFromWire = (v, px4) => px4 && INT_T[v.param_type] ? GET[INT_T[v.param_type]](new DataView(v.raw.buffer), 0) : v.param_value;
+const paramToWire = (v, type, px4) => { if (!px4 || !INT_T[type]) return v; const raw = new Uint8Array(4); SET[INT_T[type]](new DataView(raw.buffer), 0, v); return raw; };
 
-globalThis.MAV = {encode, Parser, BY_NAME, paramFromWire, paramToWire};
+globalThis.MAV = {BY_ID, encode, Parser, BY_NAME, paramFromWire, paramToWire};
 })();

@@ -16,7 +16,7 @@ jobs:
       - name: Install with the real installer, then fly the installed app
         run: |
           f=$(ls desktop/dist/*-setup.exe); powershell -c "Start-Process -Wait '$f' -ArgumentList '/S','/D=C:\kwtest'"; ls /c/kwtest | head
-          node test/e2e.js 'C:\kwtest\Kitewire.exe' && node test/calibrate.js 'C:\kwtest\Kitewire.exe'
+          node test/e2e.js 'C:\kwtest\Kitewire.exe' && node test/calibrate.js 'C:\kwtest\Kitewire.exe' && node test/mixers.js 'C:\kwtest\Kitewire.exe'
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: 'shots-${{ matrix.arch }}', path: test/out}
@@ -66,6 +66,7 @@ jobs:
           sudo apt-get update && sudo apt-get install -y xvfb socat ./dl/*.deb && cd desktop && npm ci --ignore-scripts && cd ..
           xvfb-run -a -s '-screen 0 1400x900x24' node test/e2e.js /opt/Kitewire/kitewire
           xvfb-run -a -s '-screen 0 1400x900x24' node test/calibrate.js /opt/Kitewire/kitewire
+          xvfb-run -a -s '-screen 0 1400x900x24' node test/mixers.js /opt/Kitewire/kitewire
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 25
